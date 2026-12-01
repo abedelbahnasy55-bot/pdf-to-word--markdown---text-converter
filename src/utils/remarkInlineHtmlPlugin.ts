@@ -22,15 +22,17 @@ function getTagProps(tagName: string): Record<string, unknown> {
     case 'u':
     case 'ins':
       return {
-        className: 'underline decoration-2 underline-offset-4 decoration-slate-900 font-semibold',
+        className:
+          'underline decoration-2 underline-offset-4 decoration-slate-900 dark:decoration-slate-100 font-semibold',
       };
     case 'mark':
       return {
-        className: 'bg-amber-200/75 text-slate-900 px-1 rounded-xs',
+        className:
+          'bg-amber-200/75 dark:bg-amber-400/25 text-slate-900 dark:text-amber-100 px-1 rounded-xs',
       };
     case 's':
       return {
-        className: 'line-through text-slate-500',
+        className: 'line-through text-slate-500 dark:text-slate-400',
       };
     case 'sup':
       return {

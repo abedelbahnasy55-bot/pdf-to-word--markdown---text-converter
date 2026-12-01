@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   ArrowRight,
   BarChart3,
   Check,
   CheckCircle2,
+  Cloud,
   Code2,
   Copy,
   Download,
@@ -16,29 +18,60 @@ import {
   PlayCircle,
   RefreshCw,
   Server,
-  ShieldCheck,
   Sliders,
   Terminal,
   Unlock,
   Users,
 } from 'lucide-react';
-import { getOrCreateClientId, setStoredTeamToken } from '../utils/apiClient';
+import {
+  ADMIN_AUTH_REQUIRED_EVENT,
+  setStoredTeamToken,
+} from '../utils/apiClient';
+import { auth } from '../lib/firebase';
+import {
+  isVerifiedOwnerUser,
+  readAdminVaultFromFirestore,
+  saveAdminGovernanceBackup,
+  saveAdminVaultToFirestore,
+  signInAdminWithGoogle,
+  signOutFirebaseAdmin,
+} from '../utils/adminVaultStore';
+import {
+  fetchAdminAuthStatus,
+  fetchAdminVaultRecord,
+  loginAdmin,
+  loginAdminWithFirebase,
+  logoutAdmin,
+  restoreAdminVaultOnServer,
+  setupAdminPassword,
+  type AdminAuthStatus,
+} from '../api/adminAuthApi';
 import {
   downloadLinksGuideBlob,
   revokeAllTeamSessions,
   saveTeamAuthConfig,
 } from '../api/teamAuthApi';
 import {
+  bulkUpdateAdminUsers,
+  clearAdminAuditLogs,
   clearAdminLogs,
   deleteAdminUser,
   fetchAdminOverview,
+  importAdminHistoricalLogs,
   saveAdminControls,
+  triggerAdminHistorySync,
+  triggerPrePublishArchiveSync,
   updateAdminUserControls,
 } from '../api/governanceApi';
+import { syncBrowserHistoryNow } from '../utils/historySyncHelper';
 import { fetchModelPoolStatus } from '../api/modelsApi';
 import { ADMIN_CONSOLE_LINKS } from '../config/adminDeployment';
 import type { TeamAuthStatusState } from '../model/auth';
-import type { AdminOverviewResponse } from '../model/governance';
+import type {
+  AdminOverviewResponse,
+  BulkUserAction,
+  ConversionOrigin,
+} from '../model/governance';
 import type { ManagedModelView } from '../model/models';
 import { AgentCliHubPage } from './AgentCliHubPage';
 import { AdminDashboardTab } from './admin/AdminDashboardTab';
@@ -69,6 +102,29 @@ interface AdminConsolePageProps {
 function generateSuggestedTeamCode(): string {
   const digits = String(Math.floor(100000 + Math.random() * 900000));
   return `TEAM-${digits}`;
+}
+
+function getModelTierLabel(tier?: ManagedModelView['tier']): {
+  label: string;
+  toneClass: string;
+} {
+  switch (tier) {
+    case 'flagship':
+      return {
+        label: 'دقة فائقة',
+        toneClass: 'text-blue-700 dark:text-blue-300',
+      };
+    case 'lite':
+      return {
+        label: 'سرعة وحصة عالية',
+        toneClass: 'text-emerald-700 dark:text-emerald-300',
+      };
+    default:
+      return {
+        label: 'متوازن',
+        toneClass: 'text-slate-600 dark:text-slate-400',
+      };
+  }
 }
 
 function getModelStatusLabel(
@@ -114,18 +170,42 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
   onAuthStatusUpdated,
   onExitAdmin,
 }) => {
+  // Dedicated Admin Authentication Gate state
+  const [adminAuth, setAdminAuth] = useState<AdminAuthStatus | null>(null);
+  const [isCheckingAdminAuth, setIsCheckingAdminAuth] = useState(true);
+  const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [adminConfirmPasswordInput, setAdminConfirmPasswordInput] = useState('');
+  const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const [isSubmittingAdminAuth, setIsSubmittingAdminAuth] = useState(false);
+  const [cloudOwnerEmail, setCloudOwnerEmail] = useState<string | null>(null);
+  const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
+  const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null);
+  const explicitlyLoggedOutRef = useRef(false);
+
   const [activeTab, setActiveTab] = useState<AdminTabId>('dashboard');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Governance Overview (Users, Logs, Site Controls)
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [isLoadingOverview, setIsLoadingOverview] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [livePolling, setLivePolling] = useState(true);
   const [inspectClientId, setInspectClientId] = useState<string | null>(null);
-  const [logsFilterClientId, setLogsFilterClientId] = useState<string | null>(null);
-  const currentAdminClientId =
-    typeof window !== 'undefined' ? getOrCreateClientId() : '';
+  const [logsFilterClientId, setLogsFilterClientId] = useState<string>('all');
+  const [logsOriginFilter, setLogsOriginFilter] = useState<'all' | ConversionOrigin>('all');
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const syncTheme = () => setIsDark(document.documentElement.classList.contains('dark'));
+    syncTheme();
+    const obs = new MutationObserver(syncTheme);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
 
   // Team Passcode state
   const [newCode, setNewCode] = useState('');
@@ -142,9 +222,231 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
   // Custom Instructions state
   const [instructionLang, setInstructionLang] = useState<'en' | 'ar'>('en');
 
-  // Links Guide download state
+  // Links Guide & Historical Sync state
   const [isDownloadingGuide, setIsDownloadingGuide] = useState(false);
   const [guideDownloadNotice, setGuideDownloadNotice] = useState<string | null>(null);
+  const [isSyncingHistory, setIsSyncingHistory] = useState(false);
+  const [isSyncingPrePublish, setIsSyncingPrePublish] = useState(false);
+  const [historySyncNotice, setHistorySyncNotice] = useState<string | null>(null);
+
+  const refreshAdminAuthStatus = async () => {
+    setIsCheckingAdminAuth(true);
+    try {
+      const status = await fetchAdminAuthStatus();
+      setAdminAuth(status || { configured: true, authenticated: false });
+    } finally {
+      setIsCheckingAdminAuth(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    void refreshAdminAuthStatus();
+
+    const unsubscribeFirebase = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
+      if (!isVerifiedOwnerUser(user)) {
+        setCloudOwnerEmail(null);
+        return;
+      }
+
+      setCloudOwnerEmail(user.email || null);
+      try {
+        const [status, vault, idToken] = await Promise.all([
+          fetchAdminAuthStatus(),
+          readAdminVaultFromFirestore().catch(() => null),
+          user.getIdToken(),
+        ]);
+        if (!active) return;
+
+        if (explicitlyLoggedOutRef.current) {
+          if (status && !status.configured && vault) {
+            const restored = await restoreAdminVaultOnServer(idToken, vault);
+            if (active && restored.ok) {
+              setAdminAuth({ configured: Boolean(restored.configured), authenticated: false });
+            }
+          }
+          return;
+        }
+
+        if (!status?.authenticated) {
+          setIsCheckingAdminAuth(true);
+          try {
+            const res = await loginAdminWithFirebase(idToken, vault);
+            if (!active) return;
+            if (res.ok && res.authenticated) {
+              setAdminAuth({ configured: Boolean(res.configured), authenticated: true });
+              if (res.vaultRecord && (!vault || res.vaultRecord.updatedAt > vault.updatedAt)) {
+                void saveAdminVaultToFirestore(res.vaultRecord).catch(() => false);
+              }
+            }
+          } finally {
+            if (active) setIsCheckingAdminAuth(false);
+          }
+        } else if (!vault) {
+          const serverVault = await fetchAdminVaultRecord();
+          if (serverVault) {
+            void saveAdminVaultToFirestore(serverVault).catch(() => false);
+          }
+        }
+      } catch {
+        // non-fatal cloud sync error; password auth still works
+      }
+    });
+
+    const handleAdminAuthExpired = () => {
+      setOverview(null);
+      setAdminAuth((prev) => ({
+        configured: prev?.configured ?? true,
+        authenticated: false,
+      }));
+    };
+    window.addEventListener(ADMIN_AUTH_REQUIRED_EVENT, handleAdminAuthExpired);
+    return () => {
+      active = false;
+      unsubscribeFirebase();
+      window.removeEventListener(ADMIN_AUTH_REQUIRED_EVENT, handleAdminAuthExpired);
+    };
+  }, []);
+
+  const handleGoogleOwnerLogin = async () => {
+    setAdminAuthError(null);
+    explicitlyLoggedOutRef.current = false;
+    setIsLinkingGoogle(true);
+    try {
+      const { user, idToken } = await signInAdminWithGoogle();
+      if (!isVerifiedOwnerUser(user)) {
+        await signOutFirebaseAdmin();
+        setAdminAuthError(
+          `الحساب (${user.email || 'غير معروف'}) غير مخوّل للوصول إلى لوحة المشرف. يرجى استخدام حساب المالك المعتمد.`
+        );
+        return;
+      }
+
+      const vault = await readAdminVaultFromFirestore().catch(() => null);
+      const res = await loginAdminWithFirebase(idToken, vault);
+      if (res.ok && res.authenticated) {
+        setCloudOwnerEmail(user.email || null);
+        setAdminPasswordInput('');
+        setAdminConfirmPasswordInput('');
+        setAdminAuth({ configured: Boolean(res.configured), authenticated: true });
+        if (res.vaultRecord && (!vault || res.vaultRecord.updatedAt > vault.updatedAt)) {
+          void saveAdminVaultToFirestore(res.vaultRecord).catch(() => false);
+        }
+        setCloudSyncNotice(
+          'تم الدخول بحساب المالك وربط كلمة المرور بالتخزين السحابي الدائم.'
+        );
+        scheduleTransientTimer(cloudNoticeTimerRef, () => setCloudSyncNotice(null), 6000);
+      } else {
+        setAdminAuthError(res.error || 'تعذر التحقق من حساب المالك عبر Google.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.includes('popup-closed-by-user')) {
+        setAdminAuthError('تعذر إكمال تسجيل الدخول عبر Google. تأكد من السماح بالنوافذ المنبثقة.');
+      }
+    } finally {
+      setIsLinkingGoogle(false);
+    }
+  };
+
+  const handleLinkCloudBackup = async () => {
+    setIsLinkingGoogle(true);
+    setCloudSyncNotice(null);
+    try {
+      const { user } = await signInAdminWithGoogle();
+      if (!isVerifiedOwnerUser(user)) {
+        await signOutFirebaseAdmin();
+        setCloudSyncNotice('الحساب المختار غير مخوّل؛ يرجى اختيار حساب المالك المعتمد لحفظ النسخة السحابية.');
+        return;
+      }
+      const serverVault = await fetchAdminVaultRecord();
+      if (serverVault) {
+        await saveAdminVaultToFirestore(serverVault);
+      }
+      if (overview?.siteControls) {
+        await saveAdminGovernanceBackup(
+          overview.siteControls as unknown as Record<string, unknown>
+        ).catch(() => false);
+      }
+      setCloudOwnerEmail(user.email || null);
+      setCloudSyncNotice(
+        'تم حفظ كلمة مرور المشرف وإعدادات المنصة في السحابة بشكل دائم — لن يُطلب منك إعادة الإعداد بعد إعادة تشغيل الخادم.'
+      );
+      scheduleTransientTimer(cloudNoticeTimerRef, () => setCloudSyncNotice(null), 8000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.includes('popup-closed-by-user')) {
+        setCloudSyncNotice('تعذر الربط السحابي حالياً. حاول مرة أخرى مع السماح بالنافذة المنبثقة.');
+      }
+    } finally {
+      setIsLinkingGoogle(false);
+    }
+  };
+
+  const handleAdminAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminAuthError(null);
+    explicitlyLoggedOutRef.current = false;
+    const trimmed = adminPasswordInput.trim();
+    if (!adminAuth?.configured) {
+      if (trimmed.length < 8) {
+        setAdminAuthError('يجب أن تتكون كلمة مرور المشرف من 8 أحرف على الأقل.');
+        return;
+      }
+      if (trimmed !== adminConfirmPasswordInput.trim()) {
+        setAdminAuthError('كلمتا المرور غير متطابقتين.');
+        return;
+      }
+      setIsSubmittingAdminAuth(true);
+      try {
+        const res = await setupAdminPassword(trimmed);
+        if (res.ok && res.authenticated) {
+          if (res.vaultRecord && isVerifiedOwnerUser(auth.currentUser)) {
+            void saveAdminVaultToFirestore(res.vaultRecord).catch(() => false);
+          }
+          setAdminPasswordInput('');
+          setAdminConfirmPasswordInput('');
+          setAdminAuth({ configured: true, authenticated: true });
+        } else {
+          setAdminAuthError(res.error || 'تعذر حفظ كلمة مرور المشرف.');
+          if (res.configured) {
+            setAdminAuth({ configured: true, authenticated: false });
+          }
+        }
+      } finally {
+        setIsSubmittingAdminAuth(false);
+      }
+      return;
+    }
+
+    if (!trimmed) {
+      setAdminAuthError('يرجى إدخال كلمة مرور المشرف.');
+      return;
+    }
+    setIsSubmittingAdminAuth(true);
+    try {
+      const res = await loginAdmin(trimmed);
+      if (res.ok && res.authenticated) {
+        if (res.vaultRecord && isVerifiedOwnerUser(auth.currentUser)) {
+          void saveAdminVaultToFirestore(res.vaultRecord).catch(() => false);
+        }
+        setAdminPasswordInput('');
+        setAdminAuth({ configured: true, authenticated: true });
+      } else {
+        setAdminAuthError(res.error || 'كلمة مرور المشرف غير صحيحة.');
+      }
+    } finally {
+      setIsSubmittingAdminAuth(false);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    explicitlyLoggedOutRef.current = true;
+    await logoutAdmin();
+    setOverview(null);
+    setAdminAuth((prev) => ({ configured: prev?.configured ?? true, authenticated: false }));
+  };
 
   const loadGovernanceOverview = async (silent = false) => {
     if (!silent) {
@@ -174,7 +476,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
       const data = await fetchModelPoolStatus(forceRefresh);
       if (data) {
         setModels(data.models);
-        setActiveModelsCount(data.activeCount || 0);
+        setActiveModelsCount(data.verifiedCount ?? data.activeCount ?? 0);
       }
     } catch {
       // ignore transient
@@ -184,25 +486,52 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
   };
 
   useEffect(() => {
+    if (!adminAuth?.authenticated) return;
     void loadGovernanceOverview(false);
     void loadModelsStatus(false);
-  }, []);
+  }, [adminAuth?.authenticated]);
 
   useEffect(() => {
-    if (!livePolling) return;
+    if (!livePolling || !adminAuth?.authenticated) return;
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         void loadGovernanceOverview(true);
       }
     }, 8000);
     return () => clearInterval(timer);
-  }, [livePolling]);
+  }, [livePolling, adminAuth?.authenticated]);
+
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cloudNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const guideNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const historyNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleTransientTimer = (
+    ref: React.MutableRefObject<ReturnType<typeof setTimeout> | null>,
+    callback: () => void,
+    delayMs: number
+  ) => {
+    if (ref.current) clearTimeout(ref.current);
+    ref.current = setTimeout(() => {
+      ref.current = null;
+      callback();
+    }, delayMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (cloudNoticeTimerRef.current) clearTimeout(cloudNoticeTimerRef.current);
+      if (guideNoticeTimerRef.current) clearTimeout(guideNoticeTimerRef.current);
+      if (historyNoticeTimerRef.current) clearTimeout(historyNoticeTimerRef.current);
+    };
+  }, []);
 
   const handleCopy = async (key: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 2200);
+      scheduleTransientTimer(copyTimerRef, () => setCopiedKey(null), 2200);
     } catch {
       // ignore clipboard errors
     }
@@ -222,11 +551,108 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
       a.remove();
       URL.revokeObjectURL(url);
       setGuideDownloadNotice('تم تنزيل ملف دليل الروابط (LINKS_GUIDE.md) بنجاح.');
-      setTimeout(() => setGuideDownloadNotice(null), 4000);
+      scheduleTransientTimer(guideNoticeTimerRef, () => setGuideDownloadNotice(null), 4000);
     } catch {
       setGuideDownloadNotice('تعذر تنزيل ملف دليل الروابط. تحقق من الاتصال بالخادم.');
     } finally {
       setIsDownloadingGuide(false);
+    }
+  };
+
+  const handleSyncHistoricalData = async () => {
+    setIsSyncingHistory(true);
+    setHistorySyncNotice(null);
+    try {
+      const browserRes = await syncBrowserHistoryNow(true);
+      const serverRes = await triggerAdminHistorySync();
+      if (serverRes) {
+        setOverview(serverRes);
+        const importedDisk = Number(serverRes.importedJobs) || 0;
+        const updatedDisk = Number(serverRes.updatedJobs) || 0;
+        const scannedDisk = Number(serverRes.scannedJobs) || 0;
+        const importedBrowser = browserRes.importedCount || 0;
+        setHistorySyncNotice(
+          `تمت المزامنة: فحص ${scannedDisk} مهمة على الخادم (استيراد ${importedDisk} جديدة، تحديث ${updatedDisk}) واستيراد ${importedBrowser} سجل من المتصفح المحلي.`
+        );
+      } else {
+        await loadGovernanceOverview(false);
+        setHistorySyncNotice(
+          browserRes.importedCount > 0
+            ? `تم استيراد ${browserRes.importedCount} سجل تحويل من المتصفح المحلي.`
+            : 'اكتمل فحص السجلات المحلية وتحديث لوحة المشرف.'
+        );
+      }
+      scheduleTransientTimer(historyNoticeTimerRef, () => setHistorySyncNotice(null), 7000);
+    } catch {
+      setHistorySyncNotice('تعذر إتمام مزامنة السجلات السابقة.');
+    } finally {
+      setIsSyncingHistory(false);
+    }
+  };
+
+  const handleSyncPrePublishArchive = async () => {
+    setIsSyncingPrePublish(true);
+    setHistorySyncNotice(null);
+    try {
+      const res = await triggerPrePublishArchiveSync();
+      if (res) {
+        setOverview(res);
+        setHistorySyncNotice(
+          `تمت مزامنة أرشيف ما قبل النشر: استيراد ${res.importedCount || 0} ملف جديد ووسم ${res.taggedCount || 0} سجل (${res.summary.prePublishPages ?? 0} صفحة قبل النشر).`
+        );
+      } else {
+        setHistorySyncNotice('تعذر مزامنة أرشيف ما قبل النشر حالياً.');
+      }
+      scheduleTransientTimer(historyNoticeTimerRef, () => setHistorySyncNotice(null), 7000);
+    } finally {
+      setIsSyncingPrePublish(false);
+    }
+  };
+
+  const handleBulkUpdateUsers = async (clientIds: string[], action: BulkUserAction) => {
+    setIsMutating(true);
+    try {
+      const res = await bulkUpdateAdminUsers(clientIds, action);
+      if (res.ok) {
+        await loadGovernanceOverview(true);
+        setHistorySyncNotice(`تم تنفيذ الإجراء الجماعي على ${res.updatedCount || 0} مستخدم بنجاح.`);
+        scheduleTransientTimer(historyNoticeTimerRef, () => setHistorySyncNotice(null), 5000);
+      }
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleImportLogs = async (items: Array<Record<string, unknown>>) => {
+    setIsMutating(true);
+    try {
+      const res = await importAdminHistoricalLogs(items);
+      if (res.ok) {
+        await loadGovernanceOverview(true);
+        setHistorySyncNotice(
+          `تم استيراد ${res.importedCount || 0} سجل بنجاح (تجاهل ${res.skippedCount || 0} مكرر).`
+        );
+        scheduleTransientTimer(historyNoticeTimerRef, () => setHistorySyncNotice(null), 6000);
+      }
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleBlockIpGlobally = async (ip: string) => {
+    if (!overview) return;
+    const current = overview.siteControls.blockedIps || [];
+    if (current.includes(ip)) return;
+    setIsMutating(true);
+    try {
+      const res = await saveAdminControls({ blockedIps: [ip, ...current] });
+      if (res.ok) {
+        await loadGovernanceOverview(true);
+        setHistorySyncNotice(`تمت إضافة عنوان IP (${ip}) إلى قائمة الحظر العامة.`);
+        scheduleTransientTimer(historyNoticeTimerRef, () => setHistorySyncNotice(null), 5000);
+      }
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -292,34 +718,166 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
       ? PROJECT_CUSTOM_INSTRUCTIONS_EN
       : PROJECT_CUSTOM_INSTRUCTIONS_AR;
 
+  if (isCheckingAdminAuth) {
+    return (
+      <div
+        dir="rtl"
+        className="max-w-md mx-auto w-full px-4 py-16 text-center text-sm text-slate-500 dark:text-slate-400"
+      >
+        جاري التحقق من جلسة المشرف...
+      </div>
+    );
+  }
+
+  if (!adminAuth?.authenticated) {
+    const isFirstRunSetup = adminAuth?.configured === false;
+    return (
+      <div dir="rtl" className="max-w-md mx-auto w-full px-4 py-10 sm:py-16">
+        <div className="bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#1E2433] rounded-xl p-6 sm:p-8 space-y-5">
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+              {isFirstRunSetup ? 'إعداد كلمة مرور المشرف لأول مرة' : 'تسجيل دخول المشرف'}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              {isFirstRunSetup
+                ? 'سجّل الدخول بحساب المالك (Google) لاستعادة كلمة المرور المحفوظة سحابياً تلقائياً، أو أنشئ كلمة مرور جديدة.'
+                : 'سجّل الدخول بحساب المالك (Google) أو أدخل كلمة مرور المشرف للوصول إلى لوحة الإدارة.'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={isLinkingGoogle || isSubmittingAdminAuth}
+            onClick={() => void handleGoogleOwnerLogin()}
+            className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <Cloud className="w-4 h-4" />
+            <span>
+              {isLinkingGoogle
+                ? 'جاري التحقق من حساب المالك...'
+                : 'الدخول الدائم بحساب المالك (Google)'}
+            </span>
+          </button>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-slate-200 dark:border-[#232938]" />
+            <span className="shrink mx-3 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              أو باستخدام كلمة المرور
+            </span>
+            <div className="flex-grow border-t border-slate-200 dark:border-[#232938]" />
+          </div>
+
+          <form onSubmit={(e) => void handleAdminAuthSubmit(e)} className="space-y-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-password-input"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                كلمة مرور المشرف
+              </label>
+              <input
+                id="admin-password-input"
+                type="password"
+                autoComplete={isFirstRunSetup ? 'new-password' : 'current-password'}
+                dir="ltr"
+                required
+                minLength={isFirstRunSetup ? 8 : 1}
+                value={adminPasswordInput}
+                onChange={(e) => setAdminPasswordInput(e.target.value)}
+                placeholder={isFirstRunSetup ? '8 أحرف على الأقل' : 'أدخل كلمة المرور'}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-[#FBFBF9] dark:bg-[#0B0D12] text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+              />
+            </div>
+
+            {isFirstRunSetup && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-password-confirm"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  تأكيد كلمة المرور
+                </label>
+                <input
+                  id="admin-password-confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  dir="ltr"
+                  required
+                  minLength={8}
+                  value={adminConfirmPasswordInput}
+                  onChange={(e) => setAdminConfirmPasswordInput(e.target.value)}
+                  placeholder="أعد كتابة كلمة المرور"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-[#FBFBF9] dark:bg-[#0B0D12] text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                />
+              </div>
+            )}
+
+            {adminAuthError && (
+              <p
+                role="alert"
+                className="p-3 rounded-lg bg-red-50/80 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-xs font-medium text-red-700 dark:text-red-300"
+              >
+                {adminAuthError}
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={isSubmittingAdminAuth}
+                className="w-full py-2.5 px-4 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingAdminAuth
+                  ? 'جاري التحقق...'
+                  : isFirstRunSetup
+                  ? 'حفظ كلمة المرور والدخول'
+                  : 'دخول لوحة المشرف'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onExitAdmin}
+                className="w-full py-2 px-4 rounded-lg border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300 text-xs font-medium transition-colors cursor-pointer"
+              >
+                العودة لواجهة المستخدم
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div dir="rtl" className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Supervisor Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-[#232938]">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-blue-600 text-white flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
-              لوحة المشرف وإدارة المنصة
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-              إدارة الروابط، رمز دخول الفريق، النماذج المجانية الحية، أدوات CLI/MCP، وتعليمات الوكلاء
-            </p>
-          </div>
+        <div>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+            لوحة المشرف وإدارة المنصة
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            إدارة المستخدمين، الروابط، رمز الفريق، النماذج المجانية الحية، وأدوات CLI/MCP
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {overview?.siteControls && (
             <button
               type="button"
+              disabled={isMutating}
               onClick={async () => {
-                const nextEnabled = !overview.siteControls.conversionsEnabled;
-                const res = await saveAdminControls({ conversionsEnabled: nextEnabled });
-                if (res.ok) await loadGovernanceOverview(true);
+                if (isMutating) return;
+                setIsMutating(true);
+                try {
+                  const nextEnabled = !overview.siteControls.conversionsEnabled;
+                  const res = await saveAdminControls({ conversionsEnabled: nextEnabled });
+                  if (res.ok) await loadGovernanceOverview(true);
+                } finally {
+                  setIsMutating(false);
+                }
               }}
-              className={`px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors ${
                 overview.siteControls.conversionsEnabled
                   ? 'border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -327,12 +885,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             >
               {overview.siteControls.conversionsEnabled ? (
                 <>
-                  <PauseCircle className="w-4 h-4" />
-                  <span>إيقاف التحويلات فوراً</span>
+                  <PauseCircle className="w-3.5 h-3.5" />
+                  <span>إيقاف التحويلات</span>
                 </>
               ) : (
                 <>
-                  <PlayCircle className="w-4 h-4" />
+                  <PlayCircle className="w-3.5 h-3.5" />
                   <span>استئناف التحويلات</span>
                 </>
               )}
@@ -342,26 +900,32 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           <button
             type="button"
             onClick={() => setLivePolling((v) => !v)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
               livePolling
-                ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#141720] text-slate-600 dark:text-slate-300'
+                ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] text-slate-600 dark:text-slate-300'
             }`}
             title="التحديث التلقائي المباشر كل 8 ثوانٍ"
           >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                livePolling ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-              }`}
-            />
-            <span>{livePolling ? 'تحديث تلقائي: حي' : 'تحديث يدوي'}</span>
+            {livePolling ? 'تحديث تلقائي' : 'تحديث يدوي'}
+          </button>
+
+          <button
+            type="button"
+            disabled={isSyncingHistory}
+            onClick={() => void handleSyncHistoricalData()}
+            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:bg-slate-50 dark:hover:bg-[#191F2E] disabled:opacity-50 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            title="استرجاع التحويلات السابقة من مجلد الخادم وذاكرة المتصفح"
+          >
+            <History className={`w-3.5 h-3.5 ${isSyncingHistory ? 'animate-spin text-blue-600' : ''}`} />
+            <span>{isSyncingHistory ? 'جاري المزامنة...' : 'مزامنة السجلات'}</span>
           </button>
 
           <button
             type="button"
             disabled={isLoadingOverview}
             onClick={() => void loadGovernanceOverview(false)}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#141720] hover:bg-slate-50 dark:hover:bg-[#1B202C] text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOverview ? 'animate-spin' : ''}`} />
             <span>تحديث</span>
@@ -371,22 +935,65 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             type="button"
             disabled={isDownloadingGuide}
             onClick={handleDownloadLinksGuide}
-            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3 py-2 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5" />
             <span>{isDownloadingGuide ? 'جاري التنزيل...' : 'ملف الروابط (.md)'}</span>
           </button>
 
           <button
             type="button"
-            onClick={onExitAdmin}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#141720] hover:bg-slate-50 dark:hover:bg-[#1B202C] text-slate-800 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            onClick={() => void handleAdminLogout()}
+            className="px-3 py-2 rounded-lg border border-red-200 dark:border-red-500/30 bg-white dark:bg-[#111520] hover:bg-red-50 dark:hover:bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            title="تسجيل الخروج من جلسة المشرف"
           >
-            <ArrowRight className="w-4 h-4" />
-            <span>واجهة المستخدم</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span>خروج المشرف</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onExitAdmin}
+            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-800 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <ArrowRight className="w-3.5 h-3.5" />
+            <span>التطبيق</span>
           </button>
         </div>
       </div>
+
+      {!cloudOwnerEmail && (
+        <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
+            <Cloud className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+            <span>
+              اربط حساب المالك (Google) بضغطة واحدة لحفظ كلمة مرور المشرف في السحابة بشكل دائم بحيث لا يُطلب منك إعادة إنشائها بعد إعادة تشغيل الخادم.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={isLinkingGoogle}
+            onClick={() => void handleLinkCloudBackup()}
+            className="shrink-0 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            {isLinkingGoogle ? 'جاري الحفظ السحابي...' : 'حفظ كلمة المرور سحابياً (Google)'}
+          </button>
+        </div>
+      )}
+
+      {cloudSyncNotice && (
+        <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{cloudSyncNotice}</span>
+        </div>
+      )}
+
+      {historySyncNotice && (
+        <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-800 dark:text-blue-200 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{historySyncNotice}</span>
+        </div>
+      )}
 
       {guideDownloadNotice && (
         <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2">
@@ -395,11 +1002,11 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
         </div>
       )}
 
-      {/* Supervisor Sub-Navigation Tabs */}
+      {/* Supervisor Sub-Navigation Tabs (Clean Hairline Underline) */}
       <nav
         aria-label="أقسام لوحة المشرف"
         role="tablist"
-        className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-[#232938]"
+        className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-[#232938]"
       >
         <button
           type="button"
@@ -428,7 +1035,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           }`}
         >
           <Users className="w-4 h-4" />
-          <span>المستخدمون والتحكم ({overview?.summary.totalUsers ?? 0})</span>
+          <span>المستخدمون والصلاحيات ({overview?.summary.totalUsers ?? 0})</span>
         </button>
 
         <button
@@ -436,14 +1043,14 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           role="tab"
           aria-selected={activeTab === 'logs'}
           onClick={() => setActiveTab('logs')}
-          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer tabular-nums ${
+          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
             activeTab === 'logs'
               ? 'border-blue-600 text-blue-700 dark:text-blue-400'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <History className="w-4 h-4" />
-          <span>سجل التحويلات ({overview?.logs.length ?? 0})</span>
+          <span>الأرشيف والسجلات ({overview?.logs.length ?? 0})</span>
         </button>
 
         <button
@@ -451,18 +1058,14 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           role="tab"
           aria-selected={activeTab === 'controls'}
           onClick={() => setActiveTab('controls')}
-          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'controls'
               ? 'border-blue-600 text-blue-700 dark:text-blue-400'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <Sliders className="w-4 h-4" />
-          <span>التحكم الشامل</span>
-          {overview &&
-            (!overview.siteControls.siteEnabled || !overview.siteControls.conversionsEnabled) && (
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-            )}
+          <span>التحكم والأمان</span>
         </button>
 
         <button
@@ -470,7 +1073,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           role="tab"
           aria-selected={activeTab === 'overview'}
           onClick={() => setActiveTab('overview')}
-          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'overview'
               ? 'border-blue-600 text-blue-700 dark:text-blue-400'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -485,7 +1088,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           role="tab"
           aria-selected={activeTab === 'instructions'}
           onClick={() => setActiveTab('instructions')}
-          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'instructions'
               ? 'border-blue-600 text-blue-700 dark:text-blue-400'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -500,7 +1103,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           role="tab"
           aria-selected={activeTab === 'cli'}
           onClick={() => setActiveTab('cli')}
-          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+          className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'cli'
               ? 'border-blue-600 text-blue-700 dark:text-blue-400'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -516,14 +1119,14 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
         activeTab === 'logs' ||
         activeTab === 'controls') &&
         !overview && (
-          <section className="p-8 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl text-center space-y-3">
+          <section className="p-8 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl text-center space-y-3">
             {overviewError ? (
               <>
                 <p className="text-sm font-bold text-red-700 dark:text-red-300">{overviewError}</p>
                 <button
                   type="button"
                   onClick={() => void loadGovernanceOverview(false)}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>إعادة المحاولة</span>
@@ -537,76 +1140,113 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           </section>
         )}
 
-      {/* Tab: Analytics Dashboard (Recharts) */}
+      {/* Tab: Analytics Dashboard (Recharts + Pre-Publish Archive) */}
       {activeTab === 'dashboard' && overview && (
         <AdminDashboardTab
           summary={overview.summary}
           users={overview.users}
           logs={overview.logs}
-          onInspectUser={(clientId) => {
+          systemHealth={overview.systemHealth}
+          isDark={isDark}
+          onSelectUser={(clientId) => {
             setInspectClientId(clientId);
             setActiveTab('users');
           }}
-          onOpenLogs={() => {
-            setLogsFilterClientId(null);
+          onOpenPrePublishArchive={() => {
+            setLogsFilterClientId('all');
+            setLogsOriginFilter('pre_publish');
             setActiveTab('logs');
           }}
+          onSyncPrePublish={handleSyncPrePublishArchive}
+          isSyncingPrePublish={isSyncingPrePublish}
         />
       )}
 
-      {/* Tab: Users Monitoring & Per-User Controls */}
+      {/* Tab: Users Monitoring & Full Per-User Permissions */}
       {activeTab === 'users' && overview && (
         <AdminUsersTab
-          summary={overview.summary}
           users={overview.users}
-          logs={overview.logs}
-          currentAdminClientId={currentAdminClientId}
-          initialSelectedClientId={inspectClientId}
+          selectedClientId={inspectClientId}
+          onSelectUser={(clientId) => setInspectClientId(clientId)}
           onUpdateUser={async (clientId, patch) => {
-            const res = await updateAdminUserControls(clientId, patch);
-            if (res.ok) await loadGovernanceOverview(true);
-            return res.ok;
+            setIsMutating(true);
+            try {
+              const res = await updateAdminUserControls(clientId, patch);
+              if (res.ok) await loadGovernanceOverview(true);
+            } finally {
+              setIsMutating(false);
+            }
           }}
+          onBulkUpdateUsers={handleBulkUpdateUsers}
+          onBlockIpGlobally={handleBlockIpGlobally}
           onDeleteUser={async (clientId, includeLogs) => {
-            const ok = await deleteAdminUser(clientId, includeLogs);
-            if (ok) await loadGovernanceOverview(true);
-            return ok;
+            setIsMutating(true);
+            try {
+              const ok = await deleteAdminUser(clientId, includeLogs);
+              if (ok) await loadGovernanceOverview(true);
+            } finally {
+              setIsMutating(false);
+            }
           }}
-          onOpenUserLogs={(clientId) => {
+          onFilterLogsByUser={(clientId) => {
             setLogsFilterClientId(clientId);
+            setLogsOriginFilter('all');
             setActiveTab('logs');
           }}
+          isBusy={isMutating}
         />
       )}
 
-      {/* Tab: Global Conversion Logs */}
+      {/* Tab: Global Conversion Archive & Logs */}
       {activeTab === 'logs' && overview && (
         <AdminLogsTab
           logs={overview.logs}
           users={overview.users}
-          filterClientId={logsFilterClientId}
-          onClearFilterClient={() => setLogsFilterClientId(null)}
-          onSelectUserFromLog={(clientId) => {
+          initialUserFilter={logsFilterClientId}
+          initialOriginFilter={logsOriginFilter}
+          onSelectUser={(clientId) => {
             setInspectClientId(clientId);
             setActiveTab('users');
           }}
           onClearLogs={async (clientId) => {
-            const ok = await clearAdminLogs(clientId);
-            if (ok) await loadGovernanceOverview(true);
-            return ok;
+            setIsMutating(true);
+            try {
+              const ok = await clearAdminLogs(clientId);
+              if (ok) await loadGovernanceOverview(true);
+            } finally {
+              setIsMutating(false);
+            }
           }}
+          onImportLogs={handleImportLogs}
+          onSyncPrePublish={handleSyncPrePublishArchive}
+          isBusy={isMutating || isSyncingPrePublish}
         />
       )}
 
-      {/* Tab: Global Platform Controls */}
+      {/* Tab: Global Platform Controls, Security & Audit Trail */}
       {activeTab === 'controls' && overview && (
         <AdminControlsTab
           siteControls={overview.siteControls}
+          auditLogs={overview.adminAuditLogs || []}
           onSaveControls={async (patch) => {
-            const res = await saveAdminControls(patch);
-            if (res.ok) await loadGovernanceOverview(true);
-            return { ok: res.ok, error: res.error };
+            setIsMutating(true);
+            try {
+              const res = await saveAdminControls(patch);
+              if (res.ok) await loadGovernanceOverview(true);
+            } finally {
+              setIsMutating(false);
+            }
           }}
+          onClearAuditLogs={async () => {
+            setIsMutating(true);
+            try {
+              const ok = await clearAdminAuditLogs();
+              if (ok) await loadGovernanceOverview(true);
+            } finally {
+              setIsMutating(false);
+            }
+          }}
+          isSaving={isMutating}
         />
       )}
 
@@ -866,11 +1506,16 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           {/* Card 3: Live Free-Tier Model Pool */}
           <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2">
-                <Server className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  3. تجمع النماذج المجانية الحية ({activeModelsCount} نشط)
-                </h2>
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <Server className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                    3. تجمع النماذج المجانية الحية ({activeModelsCount} نشط ومُتحقق)
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  يُدوّر الخادم الطلبات تلقائياً بين جميع النماذج المُتحققة لضمان أعلى دقة لغوية ومضاعفة الحصة اليومية دون توقف، مع استبعاد النماذج المدفوعة وغير المتاحة.
+                </p>
               </div>
               <button
                 type="button"
@@ -883,12 +1528,14 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               </button>
             </div>
 
-            <div className="border border-slate-200 dark:border-[#232938] rounded-xl overflow-hidden">
+            <div className="border border-slate-200 dark:border-[#232938] rounded-xl overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead className="bg-slate-50 dark:bg-[#0E1118] border-b border-slate-200 dark:border-[#232938] text-slate-600 dark:text-slate-400">
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">النموذج</th>
+                    <th className="py-2.5 px-3 font-semibold">الفئة</th>
                     <th className="py-2.5 px-3 font-semibold">الحالة الفعلية</th>
+                    <th className="py-2.5 px-3 font-semibold">زمن الاستجابة / التشخيص</th>
                     <th className="py-2.5 px-3 font-semibold text-left">النجاح / الأخطاء</th>
                   </tr>
                 </thead>
@@ -896,7 +1543,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   {models.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={3}
+                        colSpan={5}
                         className="py-4 px-3 text-center text-slate-500 dark:text-slate-400"
                       >
                         {isLoadingModels ? 'جاري فحص النماذج المتاحة...' : 'لا توجد بيانات فحص بعد.'}
@@ -905,19 +1552,30 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   ) : (
                     models.map((m) => {
                       const view = getModelStatusLabel(m.status, m.cooldownRemainingSec);
+                      const tier = getModelTierLabel(m.tier);
                       return (
                         <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-[#191E2B]">
                           <td
-                            className="py-2 px-3 font-mono text-slate-800 dark:text-slate-200"
+                            className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap"
                             dir="ltr"
                           >
                             {m.id}
                           </td>
-                          <td className={`py-2 px-3 font-semibold tabular-nums ${view.toneClass}`}>
+                          <td className={`py-2.5 px-3 font-medium whitespace-nowrap ${tier.toneClass}`}>
+                            {tier.label}
+                          </td>
+                          <td className={`py-2.5 px-3 font-semibold tabular-nums whitespace-nowrap ${view.toneClass}`}>
                             {view.label}
                           </td>
+                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">
+                            {m.diagnosticNote
+                              ? m.diagnosticNote
+                              : m.avgLatencyMs
+                              ? `${m.avgLatencyMs}ms`
+                              : '—'}
+                          </td>
                           <td
-                            className="py-2 px-3 font-mono tabular-nums text-left text-slate-500 dark:text-slate-400"
+                            className="py-2.5 px-3 font-mono tabular-nums text-left text-slate-500 dark:text-slate-400 whitespace-nowrap"
                             dir="ltr"
                           >
                             {m.successCount} / {m.errorCount}

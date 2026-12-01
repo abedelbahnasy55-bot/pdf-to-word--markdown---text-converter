@@ -10,6 +10,8 @@
  * - quotes & citations audit (Q001-Q005, H001-H002, T001-T010).
  */
 
+import { normalizeBracketsAndPunctuationCore } from '../../shared/arabicPipelineCore.js';
+
 export interface QAGateItem {
   id: string;
   name: string;
@@ -86,9 +88,24 @@ export class StrictQAGatesEngine {
     let repairedCount = 0;
 
     // --- Phase 1: Automated Normalization & Fixes ---
-    
+    // Protect fenced code blocks, inline code, and KaTeX math ($...$ / $$...$$) from text mutations
+    const protectedBlocks: string[] = [];
+    const holdProtected = (seg: string) => {
+      const id = `__SQA_PROTECTED_${protectedBlocks.length}__`;
+      protectedBlocks.push(seg);
+      return id;
+    };
+    text = text.replace(
+      /(```[\s\S]*?```|\$\$[\s\S]*?\$\$|(?<!\$)\$(?!\$)[^\$\n]+?\$(?!\$)|`[^`\n]+`)/g,
+      (m) => holdProtected(m)
+    );
+
     // T001: Normalize curly braces around Quranic verses { ... } to ornamental brackets ﴿ ... ﴾
-    text = text.replace(/\{([^{}\n]{3,250})\}/g, (_, content) => {
+    // Strictly requires Arabic letters and ignores LaTeX commands (\frac{...}), JSON, or math equations
+    text = text.replace(/(?<!\\)\{([^{}\n$\\=;":]{3,250})\}/g, (full, content) => {
+      if (!/[\u0600-\u06FF]/.test(content) || /[A-Za-z0-9_]+\s*[:=]/.test(content)) {
+        return full;
+      }
       repairedCount++;
       findings.push({
         code: 'T001',
@@ -96,10 +113,10 @@ export class StrictQAGatesEngine {
         lineNumber: 1,
         messageArabic: 'تم توحيد الأقواس المعقوفة {} إلى أقواس التزهير القرآني ﴿﴾',
         foundText: `{${content}}`,
-        suggestedFix: `﴿${content}﴾`,
+        suggestedFix: `﴿${content.trim()}﴾`,
         isRepaired: true,
       });
-      return `﴿${content}﴾`;
+      return `﴿${content.trim()}﴾`;
     });
 
     // T004 & punct-spacing: Fix spaces before punctuation ( ، ؛ . ! ؟ : )
@@ -111,9 +128,35 @@ export class StrictQAGatesEngine {
     // Ensure space after punctuation when directly followed by Arabic letters
     text = text.replace(/([،؛:؟])(?=[\u0600-\u06FF])/g, '$1 ');
 
-    // Normalize duplicate periods and spaces
+    // Normalize duplicate periods and spaces while preserving Arabic poetry hemistich separators
+    const heldPoetrySeps: string[] = [];
+    const holdPoetrySep = (sep: string) => {
+      const idx = heldPoetrySeps.length;
+      heldPoetrySeps.push(sep);
+      return `__QA_POETRY_SEP_${idx}__`;
+    };
+    text = text.replace(
+      /^([^\n|]{3,220}?)([ \t]+(?:\*\*\*|◈|❖|❀)[ \t]+)([^\n|]{3,220})$/gm,
+      (line, right, sep, left) => {
+        if (/[\u0600-\u06FF]/.test(right) && /[\u0600-\u06FF]/.test(left)) {
+          const cleanSym = sep.trim();
+          return `${right}${holdPoetrySep(`   ${cleanSym}   `)}${left}`;
+        }
+        return line;
+      }
+    );
+    text = text.replace(
+      /^([\u0600-\u06FF][^\t\n]{5,200}?)(\t|[ \t]{5,})([\u0600-\u06FF].{5,200})$/gm,
+      (line, right, sep, left) => {
+        if (/^[-*+>#|\d٠-٩]/.test(right.trim()) || /^[سج]\s*[٠-٩\d]*[:.\-)]/.test(right.trim())) {
+          return line;
+        }
+        return `${right}${holdPoetrySep(sep)}${left}`;
+      }
+    );
     text = text.replace(/(?<!\.)\.{2}(?!\.)/g, '.');
     text = text.replace(/[ \t]{2,}/g, ' ');
+    text = text.replace(/__QA_POETRY_SEP_(\d+)__/g, (_, idx) => heldPoetrySeps[Number(idx)] || '   ***   ');
 
     // Hamza normalization for core Azhar lexicon (using Arabic letter boundaries)
     const hamzaDict: Array<[RegExp, string]> = [
@@ -133,6 +176,10 @@ export class StrictQAGatesEngine {
         repairedCount++;
       }
     }
+
+    // Restore protected code & KaTeX blocks, then apply balanced bracket/guillemet normalization
+    text = text.replace(/__SQA_PROTECTED_(\d+)__/g, (_, idx) => protectedBlocks[Number(idx)] || '');
+    text = normalizeBracketsAndPunctuationCore(text);
 
     // --- Phase 2: Compute Metrics & Gates ---
     const lines = text.split('\n');

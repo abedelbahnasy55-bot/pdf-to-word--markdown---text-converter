@@ -1,22 +1,27 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
-  Tooltip,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
+  CartesianGrid,
+  Tooltip,
 } from 'recharts';
-import { ArrowUpLeft, History, Users } from 'lucide-react';
+import {
+  Archive,
+  ArrowUpLeft,
+  RefreshCw,
+} from 'lucide-react';
 import type {
   AdminOverviewSummary,
   ConversionLogView,
+  SystemHealthSnapshot,
   TrackedUserView,
 } from '../../model/governance';
 import {
@@ -25,133 +30,39 @@ import {
   type DashboardWindowDays,
   type TopUsersSortMode,
 } from './dashboardMetrics';
+import {
+  formatDurationMs,
+  formatFileSizeCompact,
+  formatUptimeAr,
+  getOperationLabelAr,
+} from './adminFormatters';
 
 interface AdminDashboardTabProps {
   summary: AdminOverviewSummary;
   users: TrackedUserView[];
   logs: ConversionLogView[];
-  onInspectUser: (clientId: string) => void;
-  onOpenLogs: () => void;
+  systemHealth?: SystemHealthSnapshot;
+  isDark: boolean;
+  onSelectUser: (clientId: string) => void;
+  onOpenPrePublishArchive: () => void;
+  onSyncPrePublish: () => Promise<void>;
+  isSyncingPrePublish?: boolean;
 }
-
-function useIsDarkTheme(): boolean {
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    typeof document !== 'undefined'
-      ? document.documentElement.classList.contains('dark')
-      : false
-  );
-
-  useEffect(() => {
-    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
-      return;
-    }
-    const root = document.documentElement;
-    const sync = () => setIsDark(root.classList.contains('dark'));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-
-  return isDark;
-}
-
-interface CustomTooltipPayloadItem {
-  name?: string;
-  value?: number;
-  color?: string;
-  dataKey?: string;
-  payload?: Record<string, unknown>;
-}
-
-interface ChartTooltipProps {
-  active?: boolean;
-  payload?: CustomTooltipPayloadItem[];
-  label?: string;
-  mode?: 'daily' | 'user' | 'pie';
-}
-
-const DashboardTooltip: React.FC<ChartTooltipProps> = ({
-  active,
-  payload,
-  label,
-  mode = 'daily',
-}) => {
-  if (!active || !payload || payload.length === 0) return null;
-
-  const firstPayload = payload[0]?.payload as Record<string, unknown> | undefined;
-
-  return (
-    <div
-      dir="rtl"
-      className="rounded-xl border border-slate-200 dark:border-[#2A3142] bg-white/95 dark:bg-[#0E1118]/95 px-3.5 py-2.5 shadow-md text-xs text-slate-800 dark:text-slate-100 space-y-1.5 min-w-[165px]"
-    >
-      <p className="font-bold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-[#1E2433] pb-1">
-        {mode === 'user'
-          ? String(firstPayload?.fullName || label || '')
-          : mode === 'pie'
-          ? String(payload[0]?.name || '')
-          : `التاريخ: ${String(firstPayload?.dateKey || label || '')}`}
-      </p>
-
-      {mode === 'user' && firstPayload?.deviceLabel && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          {String(firstPayload.deviceLabel)}
-        </p>
-      )}
-
-      <div className="space-y-1">
-        {payload.map((entry, idx) => (
-          <div
-            key={`${String(entry.dataKey || entry.name)}-${idx}`}
-            className="flex items-center justify-between gap-4"
-          >
-            <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-              <span
-                className="w-2 h-2 rounded-xs shrink-0"
-                style={{ backgroundColor: entry.color || '#2563eb' }}
-              />
-              <span>{entry.name}</span>
-            </span>
-            <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
-              {Number(entry.value || 0).toLocaleString('en-US')}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      {mode === 'daily' && firstPayload && typeof firstPayload.pages === 'number' && (
-        <div className="pt-1 border-t border-slate-100 dark:border-[#1E2433] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-          <span>الصفحات المحولة</span>
-          <span className="font-mono font-bold tabular-nums">
-            {Number(firstPayload.pages).toLocaleString('en-US')} ص
-          </span>
-        </div>
-      )}
-
-      {mode === 'user' && firstPayload && firstPayload.successRate !== null && (
-        <div className="pt-1 border-t border-slate-100 dark:border-[#1E2433] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-          <span>معدل النجاح</span>
-          <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-            {String(firstPayload.successRate)}%
-          </span>
-        </div>
-      )}
-    </div>
-  );
-};
 
 export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
   summary,
   users,
   logs,
-  onInspectUser,
-  onOpenLogs,
+  systemHealth,
+  isDark,
+  onSelectUser,
+  onOpenPrePublishArchive,
+  onSyncPrePublish,
+  isSyncingPrePublish = false,
 }) => {
-  const isDark = useIsDarkTheme();
   const [windowDays, setWindowDays] = useState<DashboardWindowDays>(14);
   const [dailyMode, setDailyMode] = useState<DailyMetricMode>('conversions');
-  const [topUsersSort, setTopUsersSort] = useState<TopUsersSortMode>('conversions');
+  const [topUsersSort, setTopUsersSort] = useState<TopUsersSortMode>('pages');
 
   const metrics = useMemo(
     () =>
@@ -166,398 +77,429 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
     [summary, users, logs, windowDays, topUsersSort, isDark]
   );
 
-  const axisStroke = isDark ? '#94a3b8' : '#475569';
-  const gridStroke = isDark ? '#232938' : '#e2e8f0';
-  const primaryColor = isDark ? '#3b82f6' : '#2563eb';
-  const successColor = isDark ? '#22c55e' : '#16a34a';
-  const failColor = isDark ? '#ef4444' : '#dc2626';
-  const warnColor = isDark ? '#f59e0b' : '#d97706';
-  const pagesColor = isDark ? '#0ea5e9' : '#0284c7';
+  const gridStroke = isDark ? '#232938' : '#E2E8F0';
+  const axisTickColor = isDark ? '#94A3B8' : '#64748B';
+  const tooltipBg = isDark ? '#0F131C' : '#FFFFFF';
+  const tooltipBorder = isDark ? '#2A3142' : '#CBD5E1';
+  const tooltipText = isDark ? '#F1F5F9' : '#0F172A';
+
+  const prePublishPages = summary.prePublishPages ?? metrics.prePublishTotalPages;
+  const prePublishCount = summary.prePublishConversions ?? metrics.prePublishLogs.length;
+  const prePublishWords = summary.prePublishWords ?? metrics.prePublishTotalWords;
+  const livePages = summary.livePages ?? Math.max(0, summary.totalPagesConverted - prePublishPages);
+  const liveCount = summary.liveConversions ?? Math.max(0, summary.completedConversions - prePublishCount);
+  const totalWords = summary.totalWordsConverted ?? 0;
+  const totalBytes = summary.totalBytesProcessed ?? 0;
+  const avgDurationMs = summary.avgDurationMs ?? 0;
 
   return (
-    <div className="space-y-6">
-      {/* Toolbar: Window Selector & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            مؤشرات الأداء والنشاط الحي
-          </h2>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-            <span>تحليل فوري مبني على سجلات الخادم الفعلية</span>
-            <span aria-hidden="true">·</span>
-            <span>آخر {windowDays} يوماً: {metrics.windowTotalConversions.toLocaleString('en-US')} تحويل</span>
-            <span aria-hidden="true">·</span>
-            <span>{metrics.windowTotalPages.toLocaleString('en-US')} صفحة</span>
+    <div className="space-y-5">
+      {/* Row 1: Executive KPI Hairline Strip (Single Elevation) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 border border-slate-200 dark:border-[#232938] rounded-xl bg-white dark:bg-[#141720] divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200 dark:divide-[#232938] overflow-hidden">
+        <div className="p-4">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            إجمالي الصفحات المنشأة
+          </div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+            {summary.totalPagesConverted.toLocaleString('en-US')}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+            <span>قبل النشر: {prePublishPages.toLocaleString('en-US')}</span>
+            <span>·</span>
+            <span>مباشر: {livePages.toLocaleString('en-US')}</span>
           </div>
         </div>
 
-        <div
-          role="group"
-          aria-label="النطاق الزمني للرسوم البيانية"
-          className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#232938] bg-slate-100/80 dark:bg-[#0E1118] self-start sm:self-auto"
-        >
-          {([7, 14, 30] as const).map((days) => (
-            <button
-              key={days}
-              type="button"
-              onClick={() => setWindowDays(days)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums ${
-                windowDays === days
-                  ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              {days === 7 ? 'آخر 7 أيام' : days === 14 ? 'آخر 14 يوماً' : 'آخر 30 يوماً'}
-            </button>
-          ))}
+        <div className="p-4">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            إجمالي الملفات المحولة
+          </div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+            {summary.totalConversions.toLocaleString('en-US')}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+              {metrics.overallSuccessRate !== null ? `${metrics.overallSuccessRate}% نجاح` : '—'}
+            </span>
+            <span>·</span>
+            <span>مكتمل {summary.completedConversions}</span>
+            {summary.failedConversions > 0 && (
+              <>
+                <span>·</span>
+                <span className="text-red-600 dark:text-red-400">فشل {summary.failedConversions}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="p-4">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            إجمالي الكلمات وحجم الملفات
+          </div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+            {totalWords.toLocaleString('en-US')}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+            <span>{formatFileSizeCompact(totalBytes)}</span>
+            <span>·</span>
+            <span>متوسط الزمن: {formatDurationMs(avgDurationMs)}</span>
+          </div>
+        </div>
+
+        <div className="p-4">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            المستخدمون والأمان
+          </div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+            {summary.totalUsers.toLocaleString('en-US')}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+              نشط الآن: {summary.onlineRecentlyCount}
+            </span>
+            <span>·</span>
+            <span>مقيد: {summary.blockedUsersCount}</span>
+            {(summary.blockedIpsCount || 0) > 0 && (
+              <>
+                <span>·</span>
+                <span className="text-red-600 dark:text-red-400">
+                  IP محظور: {summary.blockedIpsCount}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="p-4">
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            صحة الخادم والتخزين
+          </div>
+          <div className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1.5">
+            {systemHealth ? formatUptimeAr(systemHealth.uptimeSeconds) : 'مستقر'}
+          </div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap" dir="ltr">
+            {systemHealth ? (
+              <>
+                <span>RSS {systemHealth.memoryRssMb} MB</span>
+                <span>·</span>
+                <span>{systemHealth.nodeVersion}</span>
+              </>
+            ) : (
+              <span>جاهز للعمل</span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 4-Column Single-Elevation KPI Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#232938] bg-white dark:bg-[#141720]">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            إجمالي عمليات التحويل
-          </span>
-          <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-            {summary.totalConversions.toLocaleString('en-US')}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            اليوم: {summary.todayConversions.toLocaleString('en-US')} · محظور: {summary.blockedAttempts.toLocaleString('en-US')}
-          </p>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#232938] bg-white dark:bg-[#141720]">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            معدل نجاح التحويل
-          </span>
-          <p
-            className={`mt-1.5 text-2xl font-extrabold font-mono tabular-nums ${
-              metrics.overallSuccessRate === null
-                ? 'text-slate-500 dark:text-slate-400'
-                : metrics.overallSuccessRate >= 85
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : metrics.overallSuccessRate >= 60
-                ? 'text-amber-700 dark:text-amber-300'
-                : 'text-red-600 dark:text-red-400'
-            }`}
-          >
-            {metrics.overallSuccessRate !== null ? `${metrics.overallSuccessRate}%` : '—'}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            مكتمل: {summary.completedConversions.toLocaleString('en-US')} · فشل: {summary.failedConversions.toLocaleString('en-US')}
-          </p>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#232938] bg-white dark:bg-[#141720]">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            إجمالي الصفحات المحولة
-          </span>
-          <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-            {summary.totalPagesConverted.toLocaleString('en-US')}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            اليوم: {summary.todayPages.toLocaleString('en-US')} · متوسط الملف: {metrics.avgPagesPerCompleted} ص
-          </p>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#232938] bg-white dark:bg-[#141720]">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            قاعدة المستخدمين والزوار
-          </span>
-          <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-            {summary.totalUsers.toLocaleString('en-US')}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            متصل حالياً: {summary.onlineRecentlyCount.toLocaleString('en-US')} · محظور: {summary.blockedUsersCount.toLocaleString('en-US')}
-          </p>
-        </div>
-      </section>
-
-      {/* Chart 1: Daily Conversions / Pages / Outcome Breakdown */}
-      <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-              1. عدد عمليات التحويل اليومية
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-              توزيع النشاط اليومي خلال آخر {windowDays} يوماً ({metrics.windowTotalConversions.toLocaleString('en-US')} عملية · {metrics.windowTotalPages.toLocaleString('en-US')} صفحة)
+      {/* Row 2: Pre-Publish Converted Documents Archive Summary */}
+      <section className="bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#232938] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Archive className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                سجل مستندات ما قبل النشر (الأرشيف المدمج)
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {prePublishCount} مستند مُحوّل قبل النشر بإجمالي{' '}
+              <strong className="text-slate-900 dark:text-slate-100">
+                {prePublishPages.toLocaleString('en-US')} صفحة
+              </strong>{' '}
+              و{' '}
+              <strong className="text-slate-900 dark:text-slate-100">
+                {prePublishWords.toLocaleString('en-US')} كلمة
+              </strong>{' '}
+              ({formatFileSizeCompact(metrics.prePublishTotalBytes)}) — متاح دائماً بعد النشر السحابي دون فقدان.
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="نوع مقياس الرسم اليومي"
-            className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#232938] bg-slate-100/80 dark:bg-[#0E1118] self-start sm:self-auto"
-          >
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <button
               type="button"
-              onClick={() => setDailyMode('conversions')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                dailyMode === 'conversions'
-                  ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
+              onClick={() => void onSyncPrePublish()}
+              disabled={isSyncingPrePublish}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] hover:bg-slate-100 dark:hover:bg-[#1B202C] text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              عدد التحويلات
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingPrePublish ? 'animate-spin' : ''}`} />
+              <span>التحقق والمزامنة</span>
             </button>
             <button
               type="button"
-              onClick={() => setDailyMode('breakdown')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                dailyMode === 'breakdown'
-                  ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
+              onClick={onOpenPrePublishArchive}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              ناجح / فاشل / مقيد
-            </button>
-            <button
-              type="button"
-              onClick={() => setDailyMode('pages')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                dailyMode === 'pages'
-                  ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              الصفحات اليومية
+              <span>عرض الأرشيف الكامل</span>
+              <ArrowUpLeft className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        <div dir="ltr" className="w-full h-[290px]">
+        {metrics.prePublishLogs.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            لا توجد سجلات قبل النشر محمّلة حالياً. اضغط «التحقق والمزامنة» لاستعادة أرشيف ما قبل النشر فوراً.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-[#FBFBF9] dark:bg-[#0E1118] border-b border-slate-200 dark:border-[#232938] text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th className="py-2.5 px-4 font-semibold">#</th>
+                  <th className="py-2.5 px-4 font-semibold">اسم المستند</th>
+                  <th className="py-2.5 px-4 font-semibold">الصفحات</th>
+                  <th className="py-2.5 px-4 font-semibold">الكلمات</th>
+                  <th className="py-2.5 px-4 font-semibold">الحجم</th>
+                  <th className="py-2.5 px-4 font-semibold">الزمن</th>
+                  <th className="py-2.5 px-4 font-semibold">المسار</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1F2533]">
+                {metrics.prePublishLogs.slice(0, 8).map((doc, idx) => (
+                  <tr
+                    key={doc.id}
+                    className="hover:bg-slate-50/70 dark:hover:bg-[#191E2B] transition-colors"
+                  >
+                    <td className="py-2.5 px-4 text-slate-400 tabular-nums">{idx + 1}</td>
+                    <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-200 max-w-[300px] truncate" title={doc.fileName}>
+                      {doc.fileName}
+                    </td>
+                    <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {doc.pagesCount.toLocaleString('en-US')}
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 tabular-nums">
+                      {doc.wordsCount.toLocaleString('en-US')}
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 tabular-nums" dir="ltr">
+                      {formatFileSizeCompact(doc.fileSize)}
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 tabular-nums">
+                      {formatDurationMs(doc.durationMs)}
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-500 dark:text-slate-400">
+                      {getOperationLabelAr(doc.operation, doc.extractionMethod)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {metrics.prePublishLogs.length > 8 && (
+                <tfoot>
+                  <tr className="bg-[#FBFBF9] dark:bg-[#0E1118] border-t border-slate-200 dark:border-[#232938]">
+                    <td colSpan={7} className="py-2 px-4 text-center">
+                      <button
+                        type="button"
+                        onClick={onOpenPrePublishArchive}
+                        className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        عرض جميع مستندات ما قبل النشر ({metrics.prePublishLogs.length} ملف — {prePublishPages.toLocaleString('en-US')} صفحة)
+                      </button>
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Row 3: Daily Activity Chart */}
+      <section className="p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              النشاط اليومي خلال آخر {windowDays} يوماً
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+              {metrics.windowTotalConversions.toLocaleString('en-US')} عملية ·{' '}
+              {metrics.windowTotalPages.toLocaleString('en-US')} صفحة مكتملة · اليوم:{' '}
+              {summary.todayConversions} تحويل ({summary.todayPages} صفحة) · إجمالي مباشر:{' '}
+              {liveCount} ملف
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] p-0.5 rounded-lg text-[11px] font-semibold">
+              {(
+                [
+                  { id: 'conversions', label: 'التحويلات' },
+                  { id: 'pages', label: 'الصفحات' },
+                  { id: 'breakdown', label: 'التصنيف' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setDailyMode(m.id)}
+                  className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                    dailyMode === m.id
+                      ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] p-0.5 rounded-lg text-[11px] font-semibold">
+              {([7, 14, 30] as const).map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setWindowDays(days)}
+                  className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors tabular-nums ${
+                    windowDays === days
+                      ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {days} يوم
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="h-[260px] w-full" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
             {dailyMode === 'breakdown' ? (
-              <BarChart
-                data={metrics.dailySeries}
-                margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
-              >
+              <BarChart data={metrics.dailySeries} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: axisStroke, fontSize: 11 }}
-                  axisLine={{ stroke: gridStroke }}
+                  tick={{ fontSize: 11, fill: axisTickColor }}
                   tickLine={false}
+                  axisLine={{ stroke: gridStroke }}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fill: axisStroke, fontSize: 11 }}
+                  tick={{ fontSize: 11, fill: axisTickColor }}
+                  tickLine={false}
                   axisLine={false}
-                  tickLine={false}
-                  width={38}
                 />
-                <Tooltip content={<DashboardTooltip mode="daily" />} />
-                <Bar
-                  dataKey="completed"
-                  name="مكتملة"
-                  stackId="status"
-                  fill={successColor}
-                  radius={[0, 0, 0, 0]}
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: tooltipBg,
+                    borderColor: tooltipBorder,
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: tooltipText,
+                    direction: 'rtl',
+                  }}
                 />
-                <Bar
-                  dataKey="failed"
-                  name="فاشلة"
-                  stackId="status"
-                  fill={failColor}
-                  radius={[0, 0, 0, 0]}
-                />
-                <Bar
-                  dataKey="blocked"
-                  name="مقيدة"
-                  stackId="status"
-                  fill={warnColor}
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            ) : dailyMode === 'pages' ? (
-              <BarChart
-                data={metrics.dailySeries}
-                margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: axisStroke, fontSize: 11 }}
-                  axisLine={{ stroke: gridStroke }}
-                  tickLine={false}
-                />
-                <YAxis
-                  allowDecimals={false}
-                  tick={{ fill: axisStroke, fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={42}
-                />
-                <Tooltip content={<DashboardTooltip mode="daily" />} />
-                <Bar
-                  dataKey="pages"
-                  name="الصفحات المحولة"
-                  fill={pagesColor}
-                  radius={[4, 4, 0, 0]}
-                />
+                <Bar dataKey="completed" name="مكتمل" stackId="a" fill={isDark ? '#22c55e' : '#16a34a'} radius={[0, 0, 0, 0]} />
+                <Bar dataKey="failed" name="فشل" stackId="a" fill={isDark ? '#ef4444' : '#dc2626'} radius={[0, 0, 0, 0]} />
+                <Bar dataKey="blocked" name="مرفوض / مقيد" stackId="a" fill={isDark ? '#f59e0b' : '#d97706'} radius={[4, 4, 0, 0]} />
               </BarChart>
             ) : (
-              <AreaChart
-                data={metrics.dailySeries}
-                margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
-              >
+              <AreaChart data={metrics.dailySeries} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="dailyTotalGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={primaryColor} stopOpacity={0.28} />
-                    <stop offset="95%" stopColor={primaryColor} stopOpacity={0.02} />
+                  <linearGradient id="adminAreaBlue" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563eb" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#2563eb" stopOpacity={0.02} />
                   </linearGradient>
-                  <linearGradient id="dailyCompletedGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={successColor} stopOpacity={0.22} />
-                    <stop offset="95%" stopColor={successColor} stopOpacity={0.02} />
+                  <linearGradient id="adminAreaEmerald" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#059669" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#059669" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: axisStroke, fontSize: 11 }}
-                  axisLine={{ stroke: gridStroke }}
+                  tick={{ fontSize: 11, fill: axisTickColor }}
                   tickLine={false}
+                  axisLine={{ stroke: gridStroke }}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fill: axisStroke, fontSize: 11 }}
-                  axisLine={false}
+                  tick={{ fontSize: 11, fill: axisTickColor }}
                   tickLine={false}
-                  width={38}
+                  axisLine={false}
                 />
-                <Tooltip content={<DashboardTooltip mode="daily" />} />
-                <Area
-                  type="monotone"
-                  dataKey="total"
-                  name="إجمالي العمليات"
-                  stroke={primaryColor}
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#dailyTotalGradient)"
-                  activeDot={{ r: 5 }}
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: tooltipBg,
+                    borderColor: tooltipBorder,
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: tooltipText,
+                    direction: 'rtl',
+                  }}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="completed"
-                  name="العمليات المكتملة"
-                  stroke={successColor}
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#dailyCompletedGradient)"
-                />
+                {dailyMode === 'pages' ? (
+                  <Area
+                    type="monotone"
+                    dataKey="pages"
+                    name="الصفحات المحولة"
+                    stroke="#059669"
+                    strokeWidth={2}
+                    fillOpacity={1}
+                    fill="url(#adminAreaEmerald)"
+                    activeDot={{ r: 4 }}
+                  />
+                ) : (
+                  <Area
+                    type="monotone"
+                    dataKey="total"
+                    name="إجمالي العمليات"
+                    stroke="#2563eb"
+                    strokeWidth={2}
+                    fillOpacity={1}
+                    fill="url(#adminAreaBlue)"
+                    activeDot={{ r: 4 }}
+                  />
+                )}
               </AreaChart>
             )}
           </ResponsiveContainer>
         </div>
-
-        {/* Clean explicit color-key legend below chart */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1E2433] text-xs text-slate-600 dark:text-slate-300">
-          <div className="flex flex-wrap items-center gap-4">
-            {dailyMode === 'breakdown' ? (
-              <>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: successColor }} />
-                  <span>مكتملة</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: failColor }} />
-                  <span>فاشلة</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: warnColor }} />
-                  <span>مقيدة / مرفوضة</span>
-                </span>
-              </>
-            ) : dailyMode === 'pages' ? (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: pagesColor }} />
-                <span>إجمالي الصفحات المحولة يومياً</span>
-              </span>
-            ) : (
-              <>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: primaryColor }} />
-                  <span>إجمالي العمليات</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: successColor }} />
-                  <span>المكتملة بنجاح</span>
-                </span>
-              </>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenLogs}
-            className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>فتح سجل التحويلات التفصيلي</span>
-          </button>
-        </div>
       </section>
 
-      {/* Bottom 2-Column Split: Top Active Users & Success Rate Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Chart 2: Top Active Users (7 columns) */}
-        <section className="lg:col-span-7 p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl flex flex-col justify-between space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Row 4: Top Users + Outcome Donut & Extraction Methods */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <section className="lg:col-span-7 p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-                2. أكثر المستخدمين استخداماً
-              </h3>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                الأكثر نشاطاً وإنتاجية
+              </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                ترتيب أعلى المستخدمين نشاطاً حسب{' '}
-                {topUsersSort === 'conversions' ? 'عدد التحويلات' : 'الصفحات المحولة'}
+                اضغط على أي مستخدم لفتح ملف صلاحياته وحدوده مباشرة
               </p>
             </div>
 
-            <div
-              role="group"
-              aria-label="ترتيب أكثر المستخدمين"
-              className="inline-flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#232938] bg-slate-100/80 dark:bg-[#0E1118] self-start sm:self-auto"
-            >
-              <button
-                type="button"
-                onClick={() => setTopUsersSort('conversions')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  topUsersSort === 'conversions'
-                    ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                بعدد التحويلات
-              </button>
+            <div className="flex items-center border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] p-0.5 rounded-lg text-[11px] font-semibold">
               <button
                 type="button"
                 onClick={() => setTopUsersSort('pages')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                   topUsersSort === 'pages'
-                    ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                بعدد الصفحات
+                حسب الصفحات
+              </button>
+              <button
+                type="button"
+                onClick={() => setTopUsersSort('conversions')}
+                className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                  topUsersSort === 'conversions'
+                    ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                حسب الملفات
               </button>
             </div>
           </div>
 
           {metrics.topUsers.length === 0 ? (
-            <div className="py-14 text-center space-y-2.5 border border-dashed border-slate-200 dark:border-[#232938] rounded-xl">
-              <Users className="w-6 h-6 text-slate-400 mx-auto" />
-              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                لا توجد عمليات تحويل مسجلة للمستخدمين حتى الآن.
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                سيظهر ترتيب أكثر المستخدمين تلقائياً فور بدء أي مستخدم في تحويل ملف PDF أو صورة.
-              </p>
+            <div className="h-[240px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#232938] rounded-lg">
+              لا توجد عمليات مسجلة بعد لعرض ترتيب المستخدمين.
             </div>
           ) : (
-            <>
-              <div dir="ltr" className="w-full h-[260px]">
+            <div className="space-y-3">
+              <div className="h-[220px] w-full" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={metrics.topUsers}
@@ -568,113 +510,99 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                     <XAxis
                       type="number"
                       allowDecimals={false}
-                      tick={{ fill: axisStroke, fontSize: 11 }}
-                      axisLine={{ stroke: gridStroke }}
+                      tick={{ fontSize: 11, fill: axisTickColor }}
                       tickLine={false}
+                      axisLine={{ stroke: gridStroke }}
                     />
                     <YAxis
                       type="category"
                       dataKey="shortName"
-                      width={118}
-                      tick={{ fill: axisStroke, fontSize: 11 }}
-                      axisLine={false}
+                      width={116}
+                      tick={{ fontSize: 11, fill: axisTickColor }}
                       tickLine={false}
+                      axisLine={false}
                     />
-                    <Tooltip content={<DashboardTooltip mode="user" />} />
-                    {topUsersSort === 'pages' ? (
-                      <Bar
-                        dataKey="pages"
-                        name="الصفحات المحولة"
-                        fill={pagesColor}
-                        radius={[0, 4, 4, 0]}
-                        barSize={18}
-                      />
-                    ) : (
-                      <>
-                        <Bar
-                          dataKey="completed"
-                          name="مكتملة"
-                          stackId="u"
-                          fill={successColor}
-                          barSize={18}
-                        />
-                        <Bar
-                          dataKey="failed"
-                          name="فاشلة"
-                          stackId="u"
-                          fill={failColor}
-                          barSize={18}
-                        />
-                        <Bar
-                          dataKey="other"
-                          name="أخرى / قيد التنفيذ"
-                          stackId="u"
-                          fill={primaryColor}
-                          radius={[0, 4, 4, 0]}
-                          barSize={18}
-                        />
-                      </>
-                    )}
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: tooltipBg,
+                        borderColor: tooltipBorder,
+                        borderRadius: 10,
+                        fontSize: 12,
+                        color: tooltipText,
+                        direction: 'rtl',
+                      }}
+                    />
+                    <Bar
+                      dataKey={topUsersSort === 'pages' ? 'pages' : 'total'}
+                      name={topUsersSort === 'pages' ? 'الصفحات' : 'التحويلات'}
+                      fill={topUsersSort === 'pages' ? '#059669' : '#2563eb'}
+                      radius={[0, 4, 4, 0]}
+                      barSize={18}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
 
-              {/* Quick clickable table linking directly to user inspector */}
-              <div className="border-t border-slate-100 dark:border-[#1E2433] pt-3 space-y-1.5">
-                <span className="block text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  انقر على أي مستخدم لفتح ملفه والتحكم بصلاحياته:
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {metrics.topUsers.slice(0, 6).map((u) => (
-                    <button
-                      key={u.clientId}
-                      type="button"
-                      onClick={() => onInspectUser(u.clientId)}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] hover:border-blue-400 dark:hover:border-blue-500/50 text-right cursor-pointer transition-colors"
-                    >
+              <div className="divide-y divide-slate-100 dark:divide-[#1F2533] border-t border-slate-100 dark:border-[#1F2533] pt-2">
+                {metrics.topUsers.slice(0, 5).map((u, idx) => (
+                  <button
+                    key={u.clientId}
+                    type="button"
+                    onClick={() => onSelectUser(u.clientId)}
+                    className="w-full py-2 px-1 flex items-center justify-between gap-2 text-right hover:bg-slate-50 dark:hover:bg-[#191E2B] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-[11px] font-bold text-slate-400 tabular-nums w-4">
+                        {idx + 1}
+                      </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {u.fullName}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                          {u.total.toLocaleString('en-US')} تحويل · {u.pages.toLocaleString('en-US')} صفحة
-                        </p>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {u.deviceLabel}
+                        </div>
                       </div>
-                      <ArrowUpLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    </button>
-                  ))}
-                </div>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold tabular-nums shrink-0">
+                      <span className="text-emerald-700 dark:text-emerald-400">
+                        {u.pages.toLocaleString('en-US')} صفحة
+                      </span>
+                      <span className="text-slate-600 dark:text-slate-300">
+                        {u.total} تحويل
+                      </span>
+                    </div>
+                  </button>
+                ))}
               </div>
-            </>
+            </div>
           )}
         </section>
 
-        {/* Chart 3: Conversion Success Rates & Breakdown (5 columns) */}
-        <section className="lg:col-span-5 p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl flex flex-col justify-between space-y-4">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-              3. معدلات نجاح التحويل والحالات
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-              نسبة النجاح في العمليات المنتهية:{' '}
-              <strong className="font-mono text-slate-900 dark:text-slate-100">
-                {metrics.overallSuccessRate !== null ? `${metrics.overallSuccessRate}%` : 'لا توجد عمليات منتهية بعد'}
-              </strong>
-            </p>
+        <section className="lg:col-span-5 p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                جودة التنفيذ ومسارات الاستخراج
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                متوسط {metrics.avgPagesPerCompleted} صفحة لكل مستند مكتمل
+              </p>
+            </div>
+            {metrics.overallSuccessRate !== null && (
+              <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                {metrics.overallSuccessRate}%
+              </span>
+            )}
           </div>
 
           {metrics.outcomeSlices.length === 0 ? (
-            <div className="py-14 text-center space-y-2 border border-dashed border-slate-200 dark:border-[#232938] rounded-xl">
-              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                لا تتوفر بيانات حالات كافية لعرض الرسم الدائري بعد.
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                ستظهر نسب النجاح والفشل والتقييد بمجرد تسجيل أول عملية تحويل.
-              </p>
+            <div className="h-[180px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#232938] rounded-lg">
+              لا توجد عمليات مسجلة بعد.
             </div>
           ) : (
-            <>
-              <div className="relative h-[220px]" dir="ltr">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+              <div className="h-[170px] w-full" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -683,84 +611,76 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      innerRadius={58}
-                      outerRadius={86}
+                      innerRadius={44}
+                      outerRadius={70}
                       paddingAngle={2}
-                      stroke={isDark ? '#141720' : '#ffffff'}
-                      strokeWidth={2}
+                      stroke="none"
                     >
-                      {metrics.outcomeSlices.map((slice) => (
-                        <Cell key={slice.key} fill={slice.color} />
+                      {metrics.outcomeSlices.map((entry) => (
+                        <Cell key={entry.key} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip content={<DashboardTooltip mode="pie" />} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: tooltipBg,
+                        borderColor: tooltipBorder,
+                        borderRadius: 10,
+                        fontSize: 12,
+                        color: tooltipText,
+                        direction: 'rtl',
+                      }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
-
-                {/* Center KPI inside Donut */}
-                <div
-                  dir="rtl"
-                  className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center"
-                >
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    معدل النجاح
-                  </span>
-                  <span className="text-2xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                    {metrics.overallSuccessRate !== null ? `${metrics.overallSuccessRate}%` : '—'}
-                  </span>
-                </div>
               </div>
 
-              {/* Explicit Status Breakdown List */}
-              <div className="space-y-2 border-t border-slate-100 dark:border-[#1E2433] pt-3">
+              <div className="space-y-2">
                 {metrics.outcomeSlices.map((slice) => (
                   <div
                     key={slice.key}
                     className="flex items-center justify-between gap-2 text-xs"
                   >
-                    <span className="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
                         className="w-2.5 h-2.5 rounded-xs shrink-0"
                         style={{ backgroundColor: slice.color }}
                       />
-                      <span>{slice.name}</span>
-                    </span>
-                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                      <strong className="text-slate-900 dark:text-slate-100">
-                        {slice.value.toLocaleString('en-US')}
-                      </strong>{' '}
-                      ({slice.percentage}%)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* Extraction Methods Breakdown */}
-          {metrics.extractionMethods.length > 0 && (
-            <div className="space-y-2 border-t border-slate-100 dark:border-[#1E2433] pt-3">
-              <span className="block text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                توزيع طرق الاستخراج المستخدمة:
-              </span>
-              <div className="space-y-2">
-                {metrics.extractionMethods.slice(0, 4).map((m) => (
-                  <div key={m.key} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-slate-700 dark:text-slate-300">
-                      <span className="font-semibold truncate">{m.label}</span>
-                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-                        {m.count.toLocaleString('en-US')} ({m.percentage}%)
+                      <span className="text-slate-700 dark:text-slate-300 truncate">
+                        {slice.name}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#0E1118] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
-                        style={{ width: `${Math.max(4, m.percentage)}%` }}
-                      />
-                    </div>
+                    <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+                      {slice.value} ({slice.percentage}%)
+                    </span>
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {metrics.extractionMethods.length > 0 && (
+            <div className="pt-3 border-t border-slate-200 dark:border-[#232938] space-y-2.5">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                توزيع محركات الاستخراج
+              </div>
+              {metrics.extractionMethods.map((m) => (
+                <div key={m.key} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {m.label}
+                    </span>
+                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                      {m.count} ملف · {m.pages.toLocaleString('en-US')} صفحة ({m.percentage}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 dark:bg-[#0E1118] overflow-hidden">
+                    <div
+                      className="h-full bg-blue-600 dark:bg-blue-500 rounded-full"
+                      style={{ width: `${Math.max(4, m.percentage)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </section>

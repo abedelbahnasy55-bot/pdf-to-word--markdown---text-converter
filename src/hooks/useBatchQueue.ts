@@ -33,7 +33,7 @@ interface UseBatchQueueParams {
   submitFilesToServerBackgroundJobs: (
     files: File[],
     customOptions?: ConversionOptions
-  ) => Promise<void>;
+  ) => Promise<File[]>;
   notify: (msg: string, durationMs?: number) => void;
   onError: (msg: string | null) => void;
   clientPolicy?: ClientPolicyState | null;
@@ -507,7 +507,6 @@ export function useBatchQueue({
 
       const serverEligibleFiles: File[] = [];
       const clientFiles: File[] = [];
-      const hasCustomPageRange = Boolean(customOptions?.pageRange?.enabled);
       const allowBackgroundJobs = clientPolicy?.featureFlags?.allowBackgroundJobs !== false;
 
       for (const f of files) {
@@ -523,7 +522,7 @@ export function useBatchQueue({
           Boolean(f.name.match(/\.(png|jpe?g|bmp|webp|gif|svg)$/i));
 
         if (isPdf || isImg) {
-          if (hasCustomPageRange || !allowBackgroundJobs) {
+          if (!allowBackgroundJobs) {
             clientFiles.push(f);
           } else {
             serverEligibleFiles.push(f);
@@ -538,37 +537,46 @@ export function useBatchQueue({
         return;
       }
 
+      const enqueueClientBatchFiles = (targets: File[]) => {
+        if (targets.length === 0) return;
+        const newItems: BatchFileItem[] = targets.map((f, i) => ({
+          id: `batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${i}`,
+          file: f,
+          name: f.name,
+          size: f.size,
+          status: 'pending',
+          retryCount: 0,
+          options: customOptions,
+          lastUpdatedAt: Date.now(),
+        }));
+
+        setBatchQueue((prev) => (prev ? [...prev, ...newItems] : newItems));
+        queuePendingItemsRef.current.push(...newItems);
+
+        setJustAddedCount(targets.length);
+        if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+        justAddedTimerRef.current = setTimeout(() => {
+          setJustAddedCount(null);
+          justAddedTimerRef.current = null;
+        }, 4500);
+
+        if (!isQueueProcessingRef.current) {
+          void startQueueRunner();
+        }
+      };
+
+      if (clientFiles.length > 0) {
+        enqueueClientBatchFiles(clientFiles);
+      }
+
       if (serverEligibleFiles.length > 0) {
-        void submitFilesToServerBackgroundJobs(serverEligibleFiles, customOptions);
-      }
-
-      if (clientFiles.length === 0) {
-        return;
-      }
-
-      const newItems: BatchFileItem[] = clientFiles.map((f, i) => ({
-        id: `batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${i}`,
-        file: f,
-        name: f.name,
-        size: f.size,
-        status: 'pending',
-        retryCount: 0,
-        options: customOptions,
-        lastUpdatedAt: Date.now(),
-      }));
-
-      setBatchQueue((prev) => (prev ? [...prev, ...newItems] : newItems));
-      queuePendingItemsRef.current.push(...newItems);
-
-      setJustAddedCount(clientFiles.length);
-      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
-      justAddedTimerRef.current = setTimeout(() => {
-        setJustAddedCount(null);
-        justAddedTimerRef.current = null;
-      }, 4500);
-
-      if (!isQueueProcessingRef.current) {
-        void startQueueRunner();
+        void submitFilesToServerBackgroundJobs(serverEligibleFiles, customOptions).then(
+          (fallbackFiles) => {
+            if (Array.isArray(fallbackFiles) && fallbackFiles.length > 0) {
+              enqueueClientBatchFiles(fallbackFiles);
+            }
+          }
+        );
       }
     },
     [clientPolicy, onConversionTelemetryUpdated, onError, startQueueRunner, submitFilesToServerBackgroundJobs]

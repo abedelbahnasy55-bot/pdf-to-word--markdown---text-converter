@@ -30,13 +30,26 @@ const BUNDLE_SCRIPT_FILES: Array<{ name: string; replace: boolean }> = [
   { name: "batch_runner.py", replace: true },
 ];
 
-const BUNDLE_SHARED_FILES = ["arabicPipelineCore.js", "typographyDocxCore.js"] as const;
+const BUNDLE_SHARED_SOURCES: Array<{ sourceDir: "shared" | "scripts/shared"; filename: string }> = [
+  { sourceDir: "shared", filename: "arabicPipelineCore.js" },
+  { sourceDir: "shared", filename: "typographyDocxCore.js" },
+  { sourceDir: "shared", filename: "transcriptionPrompt.js" },
+  { sourceDir: "scripts/shared", filename: "docxNumberingCore.js" },
+  { sourceDir: "scripts/shared", filename: "docxNumberingRulesCore.js" },
+  { sourceDir: "scripts/shared", filename: "semanticSearchCore.js" },
+];
+
+function isPathInsideBase(baseDir: string, candidatePath: string): boolean {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedCandidate = path.resolve(candidatePath);
+  return resolvedCandidate.startsWith(resolvedBase + path.sep);
+}
 
 function resolveScriptDownloadEntry(
   projectRoot: string,
   scriptName: string
 ): { path: string; filename: string; mime: string } | undefined {
-  const scriptsRoot = path.join(projectRoot, "scripts");
+  const scriptsRoot = path.resolve(projectRoot, "scripts");
   const scriptMap: Record<string, { path: string; filename: string; mime: string }> = {
     "mcp-server": {
       path: path.join(scriptsRoot, "mcp-server.js"),
@@ -104,7 +117,13 @@ function resolveScriptDownloadEntry(
       mime: "text/markdown; charset=utf-8",
     },
   };
-  return scriptMap[scriptName];
+  const entry = Object.prototype.hasOwnProperty.call(scriptMap, scriptName)
+    ? scriptMap[scriptName]
+    : undefined;
+  if (!entry || !isPathInsideBase(scriptsRoot, entry.path)) {
+    return undefined;
+  }
+  return entry;
 }
 
 export function registerInfoAndCliRoutes(app: Express, projectRoot: string): void {
@@ -126,7 +145,11 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
       status: "ok",
       timestamp: new Date().toISOString(),
       mcpSupported: true,
+      mcpVersion: "3.1.0",
       cliSupported: true,
+      numberingEngineReady: true,
+      smartCorrectionReady: true,
+      semanticSearchReady: true,
       models: sharedModelPool.getCandidateModels(),
       rateLimitPolicy: "HTTP 429 with retryAfterSeconds",
       maxChunkPagesRecommended: "2-4 pages",
@@ -140,7 +163,7 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
 
     res.json({
       name: "PDF Converter API",
-      version: "2.1.0",
+      version: "3.1.0",
       serverOrigin: origin,
       endpoints: {
         health: { method: "GET", path: "/api/health" },
@@ -148,11 +171,20 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
         info: { method: "GET", path: "/api/info" },
         extractDirectPdf: { method: "POST", path: "/api/extract-direct-pdf" },
         convertPdf: { method: "POST", path: "/api/convert-pdf" },
+        smartCorrect: { method: "POST", path: "/api/smart-correct" },
+        contextualCheck: { method: "POST", path: "/api/contextual-check" },
+        grammarSyntaxCheck: { method: "POST", path: "/api/grammar-syntax-check" },
         exportDocx: { method: "POST", path: "/api/export-docx" },
+        docxNumberingScan: { method: "POST", path: "/api/docx/numbering/scan" },
+        docxNumberingApplyRules: { method: "POST", path: "/api/docx/numbering/apply-rules" },
+        docxNumberingStrip: { method: "POST", path: "/api/docx/numbering/strip" },
+        docxNumberingSyncWithPdf: { method: "POST", path: "/api/docx/numbering/sync-with-pdf" },
+        docxNumberingRestyle: { method: "POST", path: "/api/docx/numbering/restyle" },
         jobs: { method: "GET/POST", path: "/api/jobs" },
         modelsStatus: { method: "GET", path: "/api/models/status" },
         authStatus: { method: "GET", path: "/api/auth/status" },
         compiler: { method: "POST", path: "/api/compiler/*" },
+        cliToolsInfo: { method: "GET", path: "/api/cli/tools-info" },
         cliDownload: { method: "GET", path: "/api/cli/download/:scriptName" },
         linksGuideDownload: { method: "GET", path: "/api/links-guide/download" },
       },
@@ -183,7 +215,7 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
             textDirection: "rtl | ltr",
             pageCountEstimate: "number",
             markdown:
-              "string (pristine verbatim Markdown with authentic Uthmani Quran in ﴿...﴾ and tables)",
+              "string (pristine verbatim Markdown with authentic Uthmani Quran in ﴿...﴾, underlined <u>...</u>, and tables)",
             plainText: "string",
             hasArabicText: "boolean",
             hasTables: "boolean",
@@ -204,8 +236,8 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
 
   // Downloadable Links & Deployment Reference Guide
   app.get("/api/links-guide/download", (_req, res) => {
-    const guidePath = path.join(projectRoot, "LINKS_GUIDE.md");
-    if (!fs.existsSync(guidePath)) {
+    const guidePath = path.resolve(projectRoot, "LINKS_GUIDE.md");
+    if (!isPathInsideBase(projectRoot, guidePath) || !fs.existsSync(guidePath)) {
       return res.status(404).json({ success: false, error: "ملف دليل الروابط غير موجود." });
     }
     const content = fs.readFileSync(guidePath, "utf-8");
@@ -214,43 +246,111 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
     return res.send(content);
   });
 
-  // MCP & CLI Tools Info
+  // MCP & CLI Tools Info (v3.1.0 — 14 Tools · Full Website <-> MCP 1:1 Parity)
   app.get("/api/cli/tools-info", (_req, res) => {
     res.json({
       status: "ok",
-      serverVersion: "2.0.0",
+      serverVersion: "3.1.0",
       mcpProtocolVersion: "2024-11-05",
       offlineCapable: true,
+      numberingEngineReady: true,
+      smartCorrectionReady: true,
+      semanticSearchReady: true,
+      sharedModulesBundled: BUNDLE_SHARED_SOURCES.map((s) => s.filename),
       typographyProfiles: Object.values(TYPOGRAPHY_PROFILES),
       tools: [
         {
           name: "scan_books_directory",
+          category: "conversion",
+          offlineCapable: true,
           description: "مسح مجلد الكتب وحساب عدد الصفحات والأحجام (PDF / Word / Markdown / Images)",
         },
         {
           name: "convert_book_to_word",
+          category: "conversion",
+          offlineCapable: true,
           description:
-            "تحويل كتاب محدد إلى مستند Word (.docx) بالخطوط المعايرة وفصل الاتجاه العربي/الإنجليزي مع العمل تلقائياً حتى عند توقف السيرفر",
+            "تحويل كتاب محدد إلى مستند Word (.docx) رقمي أولاً ثم بالاستخراج الدقيق مع حفظ الخطوط السفلية <u> وقواعد الترقيم المعايرة",
         },
         {
           name: "batch_convert_folder",
-          description: "تحويل مجمّع لكامل المجلد مع أرشفة حزم ZIP مجدولة (كل 15 كتاباً) واستئناف ذكي",
+          category: "conversion",
+          offlineCapable: true,
+          description: "تحويل مجمّع لكامل المجلد مع أرشفة حزم ZIP مجدولة (كل 15 كتاباً) واستئناف ذكي وضبط الترقيم",
         },
         {
           name: "get_batch_status",
+          category: "jobs",
+          offlineCapable: true,
           description: "متابعة حالة التقدم والاستئناف التلقائي وتقارير الحزم",
         },
         {
           name: "audit_and_repair_document",
-          description: "تدقيق وإصلاح ملفات Markdown أو Word (.docx) محلياً وإعادة تصديرها بأعلى دقة مطبعية وبوابات QA",
+          category: "conversion",
+          offlineCapable: true,
+          description:
+            "تدقيق وإصلاح ملفات Markdown أو Word (.docx) محلياً مع حفظ التسطير <u> والأسطر الناعمة <w:br/> وإعادة التصدير بأعلى دقة",
         },
         {
           name: "export_markdown_to_docx",
-          description: "تحويل فوري دون إنترنت من نص أو ملف Markdown إلى مستند Word (.docx) احترافي",
+          category: "conversion",
+          offlineCapable: true,
+          description: "تحويل فوري دون إنترنت من نص أو ملف Markdown إلى مستند Word (.docx) احترافي ثنائي اللغة",
         },
         {
           name: "check_pipeline_health",
-          description: "فحص جاهزية السيرفر والوضع المحلي (Offline Fallback) ومستويات الخطوط المعتمدة",
+          category: "jobs",
+          offlineCapable: true,
+          description: "فحص جاهزية السيرفر والوضع المحلي (Offline Fallback) ومحرك الترقيم الذكي وأنساق الخطوط المعتمدة",
+        },
+        {
+          name: "scan_document_numbering",
+          category: "numbering",
+          offlineCapable: true,
+          description:
+            "تحليل ترقيم ملفات Word (.docx) أو Markdown واكتشاف الترقيم المزدوج والقوائم التلقائية والاختيارات المعطوبة محلياً",
+        },
+        {
+          name: "apply_numbering_blueprint",
+          category: "numbering",
+          offlineCapable: true,
+          description:
+            "تطبيق قوالب وقواعد الترقيم الذكي (إصلاح الشذوذ، الترقيم الأكاديمي/الأزهري، الاختيارات الدائرية) على Word أو Markdown",
+        },
+        {
+          name: "sync_docx_numbering_with_pdf",
+          category: "numbering",
+          offlineCapable: true,
+          description:
+            "مزامنة ترقيم مستند Word (.docx) ليطابق ترقيم ملف PDF الأصلي حرفياً مع إزالة القوائم المتعارضة والترقيم المزدوج",
+        },
+        {
+          name: "restyle_or_strip_docx_numbering",
+          category: "numbering",
+          offlineCapable: true,
+          description:
+            "توحيد نمط الترقيم أو تفكيك قوائم Word التلقائية إلى نص صريح ثابت أو تجريد الترقيم بالكامل دون المساس بالتنسيق",
+        },
+        {
+          name: "manage_server_jobs",
+          category: "jobs",
+          offlineCapable: false,
+          description:
+            "إدارة مهام التحويل الخلفية المستمرة على الخادم (/api/jobs): سرد، إرسال ملف، متابعة، إيقاف، استئناف، وتنزيل Word",
+        },
+        {
+          name: "smart_correct_document",
+          category: "conversion",
+          offlineCapable: true,
+          description:
+            "معالجة موضعية دقيقة للنص أو المستند (.md / .docx) لضبط الترقيم، أبيات الشعر، بنية الامتحانات، وتسطير الإعراب <u> مع وضع محلي احتياطي",
+        },
+        {
+          name: "search_and_compile_sources",
+          category: "compiler",
+          offlineCapable: true,
+          description:
+            "البحث الدلالي واللفظي عبر الكتب والامتحانات (.md / .docx / .pdf) محلياً دون اتصال، أو الاستعلام وبناء خطط وتجميعات الكراسات عبر الخادم",
         },
       ],
     });
@@ -264,12 +364,11 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
     if (scriptName === "bundle" || scriptName === "bundle.zip" || scriptName === "all") {
       try {
         const zip = new JSZip();
-        const scriptsDir = path.join(projectRoot, "scripts");
-        const sharedDir = path.join(projectRoot, "shared");
+        const scriptsDir = path.resolve(projectRoot, "scripts");
 
         for (const f of BUNDLE_SCRIPT_FILES) {
-          const fullPath = path.join(scriptsDir, f.name);
-          if (fs.existsSync(fullPath)) {
+          const fullPath = path.resolve(scriptsDir, f.name);
+          if (isPathInsideBase(scriptsDir, fullPath) && fs.existsSync(fullPath)) {
             let fileData = fs.readFileSync(fullPath, "utf-8");
             if (f.replace) {
               fileData = injectServerOrigin(fileData, currentOrigin);
@@ -278,10 +377,11 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
           }
         }
 
-        for (const sharedFile of BUNDLE_SHARED_FILES) {
-          const sharedPath = path.join(sharedDir, sharedFile);
-          if (fs.existsSync(sharedPath)) {
-            zip.file(`shared/${sharedFile}`, fs.readFileSync(sharedPath, "utf-8"));
+        for (const entry of BUNDLE_SHARED_SOURCES) {
+          const baseDir = path.resolve(projectRoot, entry.sourceDir);
+          const sharedPath = path.resolve(baseDir, entry.filename);
+          if (isPathInsideBase(baseDir, sharedPath) && fs.existsSync(sharedPath)) {
+            zip.file(`shared/${entry.filename}`, fs.readFileSync(sharedPath, "utf-8"));
           }
         }
 

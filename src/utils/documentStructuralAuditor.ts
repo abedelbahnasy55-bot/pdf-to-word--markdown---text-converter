@@ -150,6 +150,13 @@ export async function documentStructuralAuditor(
 
   while ((match = displacedFootnoteRegex.exec(repairedMd)) !== null) {
     const fullMatch = match[0].trim();
+    // Guard: never lift an exam question like "(١) أي الكلمات الآتية يُعرب حالاً؟" into footnotes
+    const isExamQuestion =
+      /[؟?]\s*$/.test(fullMatch) ||
+      /(?:اختر|أكمل|صواب|خطأ|أعرب|وضح|ما\s+نوع|[أابجده][-–—)])/.test(fullMatch);
+    if (isExamQuestion) {
+      continue;
+    }
     // Verify if it's already in the footnotes section at bottom
     const postIndex = match.index;
     const isAtBottom = postIndex > repairedMd.length * 0.85 && hasFootnotesSection;

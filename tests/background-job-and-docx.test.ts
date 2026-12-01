@@ -32,11 +32,14 @@ describe('Free Model Pool & Digital-First Hybrid Triage', () => {
   it('uses only active free-tier Gemini models', () => {
     expect(Array.from(FREE_OCR_MODELS)).toEqual([
       'gemini-4-hydrogen',
+      'gemini-3.5-flash-lite',
       'gemini-3.1-flash-lite',
     ]);
     const hCfg = buildThinkingConfigForModel('gemini-4-hydrogen');
+    const mCfg = buildThinkingConfigForModel('gemini-3.5-flash-lite');
     const lCfg = buildThinkingConfigForModel('gemini-3.1-flash-lite');
     expect(hCfg.thinkingConfig.thinkingLevel).toBeDefined();
+    expect(mCfg.thinkingConfig.thinkingLevel).toBeDefined();
     expect(lCfg.thinkingConfig.thinkingLevel).toBeDefined();
   });
 

@@ -6,6 +6,10 @@
  * 3) Fake Math Unwrapper: Unwraps false LaTeX $...$ or \text{...} into clean standard Arabic.
  * 4) Cross-page table row stabilizer.
  */
+import {
+  explodeMultipleChoicesCore,
+  normalizeExamPoetryAndAyahFormattingCore,
+} from '../../shared/arabicPipelineCore.js';
 
 export class StructuralCleaner {
   /**
@@ -13,43 +17,7 @@ export class StructuralCleaner {
    * e.g. "ما حكم كذا؟ -1 جائز -2 مكروه -3 حرام" -> separated lines
    */
   public static explodeMultipleChoices(text: string): string {
-    if (!text) return '';
-    const lines = text.split('\n');
-    const result: string[] = [];
-
-    // Pattern matching Egyptian curriculum choices: -1 ... -2 or 1- ... 2- or (أ) ... (ب)
-    const multiChoicePattern = /(?:^|(?<=[\s.،]))(?:-([٠-٩\d]{1,2})|([٠-٩\d]{1,2})-|\(([أ-يa-zA-Z\d٠-٩]{1,2})\))\s+/g;
-
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      const matches = [...line.matchAll(multiChoicePattern)];
-
-      // If a line contains 2 or more choice markers, explode them!
-      if (matches.length >= 2) {
-        // Split while preserving markers
-        let remaining = line;
-        const explodedPieces: string[] = [];
-
-        for (let i = matches.length - 1; i >= 0; i--) {
-          const match = matches[i];
-          const matchIndex = match.index || 0;
-          const piece = remaining.slice(matchIndex).trim();
-          remaining = remaining.slice(0, matchIndex).trim();
-          explodedPieces.unshift(piece);
-        }
-
-        if (remaining) {
-          result.push(remaining);
-        }
-        for (const p of explodedPieces) {
-          if (p) result.push(`- ${p.replace(/^[-–—]\s*/, '')}`);
-        }
-      } else {
-        result.push(rawLine);
-      }
-    }
-
-    return result.join('\n');
+    return explodeMultipleChoicesCore(text);
   }
 
   /**
@@ -139,7 +107,9 @@ export class StructuralCleaner {
   public static clean(markdown: string): string {
     let result = this.unwrapFakeMath(markdown);
     result = this.pruneRunningHeaders(result);
+    result = normalizeExamPoetryAndAyahFormattingCore(result);
     result = this.explodeMultipleChoices(result);
+    result = normalizeExamPoetryAndAyahFormattingCore(result);
     return result;
   }
 }

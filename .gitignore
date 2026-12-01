@@ -1,0 +1,23 @@
+# Environment secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# Runtime state & background job artifacts
+.jobs/
+*.sqlite
+*.db
+
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Logs & OS clutter
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db

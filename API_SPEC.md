@@ -20,9 +20,15 @@
 | `/api/models/refresh` | `POST` | محمي بالقفل | فحص حي فوري لقائمة نماذج `@google/genai` وتدويرها |
 | `/api/extract-direct-pdf` | `POST` | محمي بالقفل | استخراج رقمي فوري للنصوص والخطوط السفلية `<u>...</u>` دون استهلاك حصة |
 | `/api/convert-pdf` | `POST` | محمي بالقفل | تفريغ وتنسيق PDF أو صورة عبر جيمناي مع تدوير النماذج المجانية |
+| `/api/smart-correct` | `POST` | محمي بالقفل | المعالجة الموضعية الذكية لنص أو فقرة (ضبط الترقيم، الشعر، الامتحانات، التسطير `<u>...</u>`) |
 | `/api/contextual-check` | `POST` | محمي بالقفل | التدقيق السياقي الشرعي والمصدري للآيات والأحاديث والمصطلحات |
 | `/api/grammar-syntax-check` | `POST` | محمي بالقفل | التحليل النحوي والتركيبي واكتشاف البتر المفتوح في الجمل العربية |
 | `/api/export-docx` | `POST` | محمي بالقفل | توليد مستند Word (`.docx`) عبر محرك التخطيط ثنائي اللغة (RTL/LTR) |
+| `/api/docx/numbering/scan` | `POST` | محمي بالقفل | فحص وتحليل أنماط الترقيم والقوائم التلقائية والشذوذ والترقيم المزدوج في Word أو Markdown |
+| `/api/docx/numbering/apply-rules` | `POST` | محمي بالقفل | تطبيق قوالب وقواعد الترقيم المخصصة (إصلاح الشذوذ، الأكاديمي، الأزهري، الاختيارات الدائرية) |
+| `/api/docx/numbering/strip` | `POST` | محمي بالقفل | تجريد جميع أنماط الترقيم والقوائم التلقائية من مستند Word دون المساس بتنسيق النص |
+| `/api/docx/numbering/sync-with-pdf` | `POST` | محمي بالقفل | مزامنة ترقيم مستند Word (`.docx`) ليطابق ترقيم PDF الأصلي حرفياً مع إزالة القوائم المتعارضة |
+| `/api/docx/numbering/restyle` | `POST` | محمي بالقفل | توحيد نمط الترقيم أو تفكيك قوائم Word التلقائية إلى نص صريح ثابت (`flatten_auto_lists`) |
 | `/api/jobs` | `GET` / `POST` | محمي بالقفل | سرد المهام الخلفية أو رفع ملف PDF/صورة للمعالجة المستمرة في `.jobs/` |
 | `/api/jobs/:id` | `GET` / `DELETE` | محمي بالقفل | استرجاع حالة/نتيجة مهمة خلفية أو حذفها (بمعرفات محققة المسار) |
 | `/api/jobs/:id/download-docx` | `GET` | محمي بالقفل | تنزيل ناتج المهمة الخلفية مباشرة بصيغة Word (`.docx`) |
@@ -33,12 +39,14 @@
 | `/api/compiler/refine` | `POST` | محمي بالقفل | تنقيح وصياغة مسودة الكراسة أو التجميع حسب توجيهات المستخدم |
 | `/api/compiler/ask` | `POST` | محمي بالقفل | الإجابة الاستعلامية المباشرة والموثقة من داخل المصادر المختارة |
 | `/api/compiler/semantic-search` | `POST` | محمي بالقفل | البحث الدلالي واللفظي الهجين بالمتجهات عبر فقرات المصادر |
-| `/api/cli/tools-info` | `GET` | محمي بالقفل | بيانات أدوات MCP v2.0 وأنماط الخطوط المعتمدة |
-| `/api/cli/download/:name` | `GET` | محمي بالقفل | تنزيل حزمة التثبيت `bundle.zip` أو سكربتات CLI و MCP المستقلة |
+| `/api/cli/tools-info` | `GET` | محمي بالقفل | بيانات أدوات MCP v3.1.0 (14 أداة)، وحدات النواة الـ 6 المضمنة، وأنساق الخطوط المعتمدة |
+| `/api/cli/download/:name` | `GET` | محمي بالقفل | تنزيل حزمة التثبيت `bundle.zip` (شاملة 6 وحدات نواة + محرك الترقيم والبحث الدلالي المحلي) أو سكربتات CLI و MCP المستقلة |
 | `/api/links-guide/download` | `GET` | محمي بالقفل | تنزيل دليل الروابط الشامل `LINKS_GUIDE.md` |
 | `/api/client/policy` | `GET` | محمي بالقفل | استرجاع سياسة الموقع والمستخدم الحالية (حالة الإتاحة، رسائل المشرف، الحدود، والمزايا المسموحة) |
 | `/api/client/telemetry` | `POST` | محمي بالقفل | تسجيل وتحديث دورة حياة التحويل (`started` / `completed` / `paused` / `failed` / `blocked`) وعدد الصفحات |
+| `/api/client/sync-history` | `POST` | محمي بالقفل | مزامنة تحويلات المتصفح السابقة (`IndexedDB`) مع خادم الحوكمة دون استهلاك حصة اليوم |
 | `/api/admin/overview` | `GET` | محمي بالقفل | ملخص لوحة المشرف الشامل: إعدادات المنصة، المستخدمين المتتبعين، وسجل التحويلات التفصيلي |
+| `/api/admin/sync-history` | `POST` | محمي بالقفل | فحص مجلد `.jobs/` لاسترداد التحويلات السابقة وإعادة احتساب إحصائيات المستخدمين |
 | `/api/admin/controls` | `POST` | محمي بالقفل | تحديث إعدادات التحكم الشامل (إيقاف الموقع، إيقاف التحويلات + رسالة مخصصة، إعلان علوي، وحدود الاستخدام) |
 | `/api/admin/users/:clientId` | `PATCH` / `DELETE` | محمي بالقفل | تعديل صلاحيات مستخدم فردي (`allow` / `block_conversions` / `block_site`، رسالة مخصصة، حظر IP، تصفير الحصة) أو حذفه |
 | `/api/admin/logs` | `DELETE` | محمي بالقفل | مسح سجل التحويلات كلياً أو لمستخدم محدد |
@@ -118,15 +126,15 @@
 
 ---
 
-## 4. تحميل حزمة الـ CLI و الـ MCP الجاهزة (`/api/cli/download/:scriptName`)
+## 4. تحميل حزمة الـ CLI و الـ MCP الجاهزة (`/api/cli/download/:scriptName` — v3.1.0)
 
 | المعامل `:scriptName` | نوع المحتوى المُعاد | الوصف |
 | :--- | :--- | :--- |
-| `bundle` أو `bundle.zip` | `application/zip` | حزمة متكاملة تحوي سكربتات Node.js و Python و MCP و `package.json` و `README.md` |
-| `mcp-server` | `application/javascript` | خادم بروتوكول سياق النماذج `mcp-server.js` مع دعم `TEAM_ACCESS_CODE` |
-| `batch-runner-js` | `application/javascript` | مُشغل التيرمينال للدفعات `batch-runner.js` مع دعم `--team-code` |
-| `batch-runner-py` | `text/x-python` | مشغل بايثون `batch_runner.py` مع التدوير عبر مسار الخادم أو SDK المباشر |
-| `package.json` | `application/json` | ملف إعدادات الحزم مع `"type": "module"` |
+| `bundle` أو `bundle.zip` | `application/zip` | حزمة متكاملة v3.1.0 تحوي سكربتات Node.js و Python و MCP (14 أداة متطابقة 1:1 مع الموقع) و `package.json` و `README.md` وجميع وحدات النواة الـ 6 (`arabicPipelineCore.js`، `typographyDocxCore.js`، `transcriptionPrompt.js`، `docxNumberingCore.js`، `docxNumberingRulesCore.js`، `semanticSearchCore.js`) |
+| `mcp-server` | `application/javascript` | خادم بروتوكول سياق النماذج `mcp-server.js` v3.1.0 مع 14 أداة (التحويل، محرك الترقيم، المعالجة الموضعية، البحث الدلالي والتجميع، المهام الخلفية) ودعم `TEAM_ACCESS_CODE` |
+| `batch-runner-js` | `application/javascript` | مُشغل التيرمينال للدفعات `batch-runner.js` v3.1.0 مع دعم `--numbering-preset` و`--numbering-mode` و`--team-code` |
+| `batch-runner-py` | `text/x-python` | مشغل بايثون `batch_runner.py` v3.1.0 مع استخراج رقمي أولاً، ترويسة `x-goog-api-key` الآمنة، وتصدير `.docx` عبر `/api/export-docx` |
+| `package.json` | `application/json` | ملف إعدادات الحزم v3.1.0 مع `"type": "module"` و`@google/genai` |
 | `install.sh` | `application/x-sh` | سكربت التثبيت التلقائي لنظام Linux / macOS |
 | `install.bat` | `application/x-bat` | سكربت التثبيت التلقائي لنظام Windows |
 

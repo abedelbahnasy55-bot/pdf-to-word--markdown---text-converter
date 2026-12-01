@@ -52,10 +52,17 @@ graph TD
 - Enforces global controls (full site lock with custom maintenance message, global conversion pause with custom message, top announcement banner, feature toggles for OCR/Background Jobs/Smart Compiler/DOCX export, and daily/size/page quotas) as well as per-user granular modes (`allow`, `block_conversions`, `block_site`, optional `blockMatchingIpToo`, custom user messages, and custom daily page limits).
 - All enforcement runs server-side with HTTP `403` and custom admin messages while keeping `/?admin=1` (`#admin`) and `/api/admin/*` routes reachable so the supervisor is never locked out.
 
-### H. Project Directory Map
+### H. Smart DOCX Numbering Studio, Targeted Smart Correction & Website ↔ MCP v3.1.0 Parity
+- **Smart DOCX Numbering Studio (`shared/docxNumberingCore.ts`, `shared/docxNumberingRulesCore.ts`, `server/controllers/docxNumberingRoutes.ts`, `src/components/WordNumberingStudio.tsx`)**: Scans 8 numbering anomalies, applies surgical OOXML rule blueprints preserving fonts/`<w:u>`/`<w:br/>`, syncs `.docx` numbering verbatim against original PDFs with zero double-numbering, and flattens native `<w:numPr>` auto-lists using `word/numbering.xml` + `word/styles.xml`.
+- **Targeted Smart Correction (`server/controllers/smartCorrectionRoutes.ts`, `src/components/SmartCorrectionPanel.tsx`)**: Region-level and full-document targeted correction (`numbering_and_format`, `numbering_only`, `arabic_poetry_tables`, `exam_structure`, `grammar_underlines`, `custom_instruction`) with underline and Quranic script guards.
+- **Website ↔ MCP 1:1 Parity (`AGENTS.md`, `scripts/mcp-server.js` v3.1.0)**: All 14 MCP tools mirror the full website suite (conversion, batch, audit/repair, DOCX export, 4 Smart Numbering tools, server jobs, targeted Smart Correction, and Smart Compiler semantic search/ask/plan/extract), backed by 6 bundled shared core modules (`scripts/shared/*` + `shared/*`) for standalone offline operation.
+
+### I. Project Directory Map
+- `AGENTS.md` — Canonical engineering constitution enforcing mandatory Website ↔ MCP 1:1 parity and core domain invariants
 - `server/` — Express controllers (`controllers/`), `governanceManager.ts`, `backgroundJobManager.ts`, `modelPool.ts`, `clients/geminiClient.ts`, `middleware/errorHandlers.ts`, `config/runtimeConfig.ts`, `teamAuth.ts`, `smartCompilerRoutes.ts`, `pdfUnderlineExtractor.ts`
-- `shared/` — Cross-runtime Arabic, Quranic, semantic search, compilation, and DOCX OOXML core modules shared across frontend, backend, and CLI scripts
-- `src/` — Typed React SPA with extracted `api/`, `hooks/`, `model/`, `config/`, `utils/`, and accessible UI components under `components/` (including `components/admin/` for `AdminUsersTab`, `AdminLogsTab`, `AdminControlsTab`, and `AccessBlockedScreen`)
-- `scripts/` — Standalone Node.js CLI batch runner, MCP v2.0 stdio server, and Python batch runner
+- `shared/` — Cross-runtime Arabic, Quranic, Smart Numbering (`docxNumberingCore.ts`, `docxNumberingRulesCore.ts`), semantic search (`semanticSearchCore.ts`), compilation, and DOCX OOXML core modules shared across frontend, backend, and CLI/MCP scripts
+- `src/` — Typed React SPA with extracted `api/`, `hooks/`, `model/`, `config/`, `utils/`, and accessible UI components under `components/` (including `WordNumberingStudio`, `SmartCorrectionPanel`, `SmartCompilerWorkspace`, `AgentCliHubPage`, and `components/admin/`)
+- `scripts/` — Standalone Node.js CLI batch runner, MCP v3.1.0 stdio server (14 tools), compiled `scripts/shared/` bundle modules, and Python batch runner
 - `tests/` — Vitest characterization and regression suites (`npm test`) and golden fixtures (`tests/golden/`)
+
 

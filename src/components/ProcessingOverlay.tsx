@@ -21,7 +21,11 @@ import {
 } from 'lucide-react';
 import { ConversionProgress, StageStatus, ProcessingStageId } from '../types';
 import { createInitialStages } from '../utils/pipelineStages';
-import { formatEtaArabic } from '../utils/etaCalculator';
+import {
+  calculatePrecisionFileEta,
+  createInitialPrecisionFileEtaState,
+  type PrecisionFileEtaState,
+} from '../utils/etaCalculator';
 
 export interface QueuedFileSummary {
   id: string;
@@ -95,8 +99,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
   const lastStatusUpdateTimeRef = React.useRef<number>(Date.now());
   const [elapsedSec, setElapsedSec] = React.useState(0);
   const [secondsSinceLastUpdate, setSecondsSinceLastUpdate] = React.useState(0);
-  const smoothedSecondsRef = React.useRef<number>(18);
-  const lastPctRef = React.useRef<number>(progress?.percentage || 5);
+  const etaStateRef = React.useRef<PrecisionFileEtaState>(createInitialPrecisionFileEtaState());
 
   React.useEffect(() => {
     lastStatusUpdateTimeRef.current = Date.now();
@@ -106,8 +109,9 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
   React.useEffect(() => {
     startTimeRef.current = Date.now();
     lastStatusUpdateTimeRef.current = Date.now();
-    smoothedSecondsRef.current = 18;
-    lastPctRef.current = 5;
+    etaStateRef.current = createInitialPrecisionFileEtaState();
+    setElapsedSec(0);
+    setSecondsSinceLastUpdate(0);
     const interval = setInterval(() => {
       setElapsedSec(Math.floor((Date.now() - startTimeRef.current) / 1000));
       setSecondsSinceLastUpdate(Math.floor((Date.now() - lastStatusUpdateTimeRef.current) / 1000));
@@ -115,27 +119,46 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
     return () => clearInterval(interval);
   }, [fileName]);
 
+  const activeFileSize = React.useMemo(() => {
+    const match = queueItems?.find((q) => q.status === 'processing' || q.name === fileName);
+    return match?.size;
+  }, [queueItems, fileName]);
+
   const etaInfo = React.useMemo(() => {
-    const currentPct = progress?.percentage || 5;
-
-    if (currentPct >= 95) {
-      return { remainingSeconds: 2, formattedEta: 'ثوانٍ معدودة...' };
-    }
-
-    if (currentPct > lastPctRef.current) {
-      lastPctRef.current = currentPct;
-      const proportionalRemain = Math.max(3, Math.round(18 * (1 - currentPct / 100)));
-      smoothedSecondsRef.current = Math.min(smoothedSecondsRef.current, proportionalRemain);
-    } else {
-      smoothedSecondsRef.current = Math.max(3, smoothedSecondsRef.current - 1);
-    }
-
-    const effective = Math.max(2, smoothedSecondsRef.current);
-    return {
-      remainingSeconds: effective,
-      formattedEta: formatEtaArabic(effective),
-    };
-  }, [progress?.percentage, elapsedSec]);
+    const { eta, nextState } = calculatePrecisionFileEta(
+      {
+        percentage: progress?.percentage ?? 5,
+        elapsedSeconds: elapsedSec,
+        totalPages: progress?.totalPages || progress?.preFlightReport?.totalPages,
+        currentChunk: progress?.currentChunk,
+        totalChunks: progress?.totalChunks,
+        hasTextLayer:
+          typeof progress?.preFlightReport?.hasTextLayer === 'boolean'
+            ? progress.preFlightReport.hasTextLayer
+            : progress?.canDirectExtract,
+        fileSize: activeFileSize,
+        fileName,
+        isRateLimited: progress?.isRateLimited,
+        rateLimitCountdownSec: progress?.rateLimitCountdownSec,
+      },
+      etaStateRef.current
+    );
+    etaStateRef.current = nextState;
+    return eta;
+  }, [
+    progress?.percentage,
+    progress?.totalPages,
+    progress?.preFlightReport?.totalPages,
+    progress?.preFlightReport?.hasTextLayer,
+    progress?.canDirectExtract,
+    progress?.currentChunk,
+    progress?.totalChunks,
+    progress?.isRateLimited,
+    progress?.rateLimitCountdownSec,
+    activeFileSize,
+    fileName,
+    elapsedSec,
+  ]);
 
   const isLikelyEnglish = React.useMemo(() => {
     if (fileName && /[a-zA-Z]{3,}/.test(fileName) && !/[\u0600-\u06FF]/.test(fileName)) {
@@ -453,7 +476,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
       )}
 
       {progress && (
-        <div className="space-y-2.5 bg-slate-50 dark:bg-[#191E2A] p-4 rounded-xl border border-slate-200 dark:border-[#252B3B]">
+        <div className="space-y-3 bg-slate-50 dark:bg-[#191E2A] p-4 rounded-xl border border-slate-200 dark:border-[#252B3B]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
             <div className="flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -461,6 +484,11 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
               <span className="text-blue-700 dark:text-blue-400 text-sm font-extrabold ms-1 tabular-nums">
                 {progress.percentage}%
               </span>
+              {progress.totalPages > 0 && (
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                  ({progress.startPage && progress.endPage ? `ص ${progress.startPage}–${progress.endPage} من ` : ''}{progress.totalPages} صفحة)
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 self-start sm:self-auto bg-white dark:bg-[#141720] py-1 px-2.5 rounded-lg border border-slate-200 dark:border-[#2A3142] text-[11px]">
@@ -469,6 +497,11 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
               <span className="font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {etaInfo.formattedEta}
               </span>
+              {etaInfo.estimatedFinishClock !== 'الآن' && (
+                <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                  (ينتهي ~{etaInfo.estimatedFinishClock})
+                </span>
+              )}
             </div>
           </div>
 
@@ -482,8 +515,16 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-[#252B3B] font-mono tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200/60 dark:border-[#252B3B] tabular-nums">
             <span>
+              المعدل: <strong className="text-slate-800 dark:text-slate-200">{etaInfo.paceLabel}</strong>
+            </span>
+            <span>
+              المنقضي:{' '}
+              <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                {Math.floor(elapsedSec / 60)}:{(elapsedSec % 60).toString().padStart(2, '0')}
+              </strong>
+              {' · '}
               آخر تحديث:{' '}
               <strong className="text-slate-800 dark:text-slate-200">
                 {secondsSinceLastUpdate < 5
@@ -493,13 +534,11 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
                   : `منذ ${Math.floor(secondsSinceLastUpdate / 60)} د`}
               </strong>
             </span>
-            <span>
-              المنقضي:{' '}
-              <strong className="text-slate-800 dark:text-slate-200">
-                {Math.floor(elapsedSec / 60)}:{(elapsedSec % 60).toString().padStart(2, '0')}
-              </strong>
-            </span>
           </div>
+
+          <p className="text-[10px] text-slate-400 dark:text-slate-500 text-right">
+            {etaInfo.confidenceLabel}
+          </p>
         </div>
       )}
 

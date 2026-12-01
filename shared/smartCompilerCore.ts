@@ -145,8 +145,13 @@ export function extractYearsFromText(text: string): string[] {
   return Array.from(new Set(matches)).sort();
 }
 
-const QUESTION_LINE_PATTERN =
-  /^(?:(?:#{1,6}\s*)?(?:\*\*)?(?:س\s*[0-9٠-٩]+|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9٠-٩]+)|[0-9٠-٩]+\s*[-–.)]\s+|[(（][0-9٠-٩]+[)）]|(?:علل|اختر|أكمل|عرف|عرّف|ما حكم|بين الحكم|وضح|اذكر|اشرح|قارن|صوب|أعرب|استخرج|بم تفسر|دلل|تخير الإجابة)))/i;
+const ARABIC_COMPOUND_ORDINALS =
+  '(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي\\s+عشر|الثاني\\s+عشر|الثالث\\s+عشر|الرابع\\s+عشر|الخامس\\s+عشر|السادس\\s+عشر|السابع\\s+عشر|الثامن\\s+عشر|التاسع\\s+عشر|العشرون|العشرين)';
+
+const QUESTION_LINE_PATTERN = new RegExp(
+  `^(?:(?:#{1,6}\\s*)?(?:\\*\\*)?(?:س\\s*[0-9٠-٩]+|السؤال\\s+(?:${ARABIC_COMPOUND_ORDINALS}|[0-9٠-٩]+)|[0-9٠-٩]+\\s*[-–.)]\\s+|[(（][0-9٠-٩]+[)）]|(?:علل|اختر|أكمل|عرف|عرّف|ما حكم|بين الحكم|وضح|اذكر|اشرح|قارن|صوب|أعرب|استخرج|بم تفسر|دلل|تخير الإجابة|اقرأ\\s+(?:الفقرة|القطعة|الأبيات|النص)|أجب\\s+عم[اّ]\\s+يأتي)))`,
+  'i'
+);
 
 const EXAM_HEADER_PATTERN =
   /(?:امتحان|اختبار|نموذج|بوكلت|بوكليت|الدور الأول|الدور الثاني|القسم العلمي|القسم الأدبي|الشهادة|الثانوية الأزهرية|الإعدادية الأزهرية|الفصل الدراسي)/i;
@@ -154,8 +159,13 @@ const EXAM_HEADER_PATTERN =
 const QUESTION_SECTION_PATTERN =
   /(?:أسئلة|اسئلة|تدريبات|تمارين|تطبيقات|مراجعة|اختبر نفسك|بنك الأسئلة|المرشد)/i;
 
-const LESSON_HEADER_PATTERN =
-  /^(?:(?:#{1,4}\s*)?(?:الدرس|الباب|الفصل|الوحدة|المبحث|المطلب|كتاب\s+[^\s]+|القسم|الفرع|الموضوع|أولاً|ثانياً|ثالثاً)\s*(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9٠-٩]+|[:：\-])?)/i;
+const STEM_OR_PASSAGE_CUE_PATTERN =
+  /(?:<u>|<\/u>|﴿|﴾|\*\*\*|◈|❖|اقرأ\s+(?:الفقرة|القطعة|الأبيات|النص)|قال\s+الشاعر|قال\s+تعالى|من\s+نص\s+|أجب\s+عم|تخير\s+الصواب)/i;
+
+const LESSON_HEADER_PATTERN = new RegExp(
+  `^(?:(?:#{1,4}\\s*)?(?:الدرس|الباب|الفصل|الوحدة|المبحث|المطلب|كتاب\\s+[^\\s]+|القسم|الفرع|الموضوع|أولاً|ثانياً|ثالثاً)\\s*(?:${ARABIC_COMPOUND_ORDINALS}|[0-9٠-٩]+|[:：\\-])?)`,
+  'i'
+);
 
 const ANSWER_SECTION_PATTERN =
   /^(?:#{1,6}\s*)?(?:\*\*)?(?:الإجابة|إجابة السؤال|نموذج الإجابة|الحل|الإجابات النموذجية|ج\s*[0-9٠-٩]*\s*[:：\-])/i;
@@ -239,6 +249,7 @@ export function extractSourceOutline(
       if (headingMatch || isLessonLine || isExamBanner) {
         const level = headingMatch ? headingMatch[1].length : isLessonLine ? 2 : 2;
         const headingText = (headingMatch ? headingMatch[2] : line)
+          .replace(/<\/?(?:u|ins|mark|sup|sub|s)(?:\s[^>]*)?>/gi, '')
           .replace(/[*_`]/g, '')
           .trim();
         if (!headingText || headingText.length < 3) continue;
@@ -766,12 +777,15 @@ export function deterministicExtractFromChunk(
     excluded: initialFilter.excluded,
     included: initialFilter.included,
   };
-  let capturingModeContent = mode === 'full_content' || mode === 'specific_sections';
+  let capturingModeContent =
+    mode === 'full_content' ||
+    mode === 'specific_sections' ||
+    EXAM_HEADER_PATTERN.test(contextHeader || sourceTitle);
+  let pendingStemLines: string[] = [];
 
   const flushSeg = () => {
     const cleaned = activeSeg.lines.join('\n').trim();
     if (cleaned && activeSeg.included && !activeSeg.excluded) {
-      // If mode was questions_only or exams_only and this segment only has a heading line and zero body lines, skip empty shell
       const nonHeadingLines = activeSeg.lines.filter(
         (l) => l.trim().length > 0 && !/^#{1,4}\s+/.test(l.trim())
       );
@@ -779,6 +793,7 @@ export function deterministicExtractFromChunk(
         segments.push({ ...activeSeg, lines: cleaned.split('\n') });
       }
     }
+    pendingStemLines = [];
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -787,6 +802,8 @@ export function deterministicExtractFromChunk(
     if (!trimmed) {
       if (capturingModeContent && activeSeg.lines[activeSeg.lines.length - 1] !== '') {
         activeSeg.lines.push('');
+      } else if (!capturingModeContent && pendingStemLines.length > 0 && pendingStemLines[pendingStemLines.length - 1] !== '') {
+        pendingStemLines.push('');
       }
       continue;
     }
@@ -798,14 +815,16 @@ export function deterministicExtractFromChunk(
       (trimmed.length <= 125 && LESSON_HEADER_PATTERN.test(trimmed)) ||
       (trimmed.length <= 120 && EXAM_HEADER_PATTERN.test(trimmed));
     const isQuestionBannerHeading =
-      !isLessonOrExamHeading && trimmed.length <= 100 && QUESTION_SECTION_PATTERN.test(trimmed);
+      trimmed.length <= 100 && QUESTION_SECTION_PATTERN.test(trimmed.replace(/^#{1,4}\s+/, ''));
 
     if (isLessonOrExamHeading) {
       const cleanHeadingTitle = trimmed.replace(/^#{1,4}\s+/, '').replace(/[*_`]/g, '').trim();
+      const isSectionPartHeading = /^(?:أولاً|ثانياً|ثالثاً|رابعاً|خامساً)\s*[:：\-]/i.test(cleanHeadingTitle);
       const isTopLessonBoundary =
-        LESSON_HEADER_PATTERN.test(cleanHeadingTitle) ||
-        EXAM_HEADER_PATTERN.test(cleanHeadingTitle) ||
-        /^#{1,2}\s+/.test(trimmed);
+        !isSectionPartHeading &&
+        (LESSON_HEADER_PATTERN.test(cleanHeadingTitle) ||
+          EXAM_HEADER_PATTERN.test(cleanHeadingTitle) ||
+          /^#{1,2}\s+/.test(trimmed));
 
       if (isTopLessonBoundary) {
         flushSeg();
@@ -825,11 +844,39 @@ export function deterministicExtractFromChunk(
           EXAM_HEADER_PATTERN.test(cleanHeadingTitle);
         continue;
       }
+
+      if (isQuestionBannerHeading && !activeSeg.excluded && activeSeg.included) {
+        pendingStemLines = [];
+        capturingModeContent =
+          mode === 'questions_only' ||
+          mode === 'exams_only' ||
+          mode === 'full_content' ||
+          mode === 'specific_sections';
+        if (capturingModeContent) {
+          activeSeg.lines.push(trimmed.startsWith('#') ? trimmed : `### ${cleanHeadingTitle}`);
+        }
+        continue;
+      }
+
+      if (isSectionPartHeading && !activeSeg.excluded && activeSeg.included) {
+        if (capturingModeContent || EXAM_HEADER_PATTERN.test(activeSeg.lessonTitle)) {
+          capturingModeContent = true;
+          activeSeg.lines.push(trimmed.startsWith('#') ? trimmed : `### ${cleanHeadingTitle}`);
+        } else {
+          pendingStemLines.push(trimmed.startsWith('#') ? trimmed : `### ${cleanHeadingTitle}`);
+        }
+        continue;
+      }
     }
 
     if (isQuestionBannerHeading) {
       if (!activeSeg.excluded && activeSeg.included) {
-        capturingModeContent = mode === 'questions_only' || mode === 'exams_only' || mode === 'full_content' || mode === 'specific_sections';
+        pendingStemLines = [];
+        capturingModeContent =
+          mode === 'questions_only' ||
+          mode === 'exams_only' ||
+          mode === 'full_content' ||
+          mode === 'specific_sections';
         if (capturingModeContent) {
           activeSeg.lines.push(trimmed.startsWith('#') ? trimmed : `### ${trimmed}`);
         }
@@ -842,10 +889,27 @@ export function deterministicExtractFromChunk(
     }
 
     const isQuestionStart = QUESTION_LINE_PATTERN.test(trimmed);
+    const hasStemPassageSignal = STEM_OR_PASSAGE_CUE_PATTERN.test(trimmed);
     if (isQuestionStart) {
       activeSeg.itemsCount++;
       if (mode === 'questions_only' || mode === 'exams_only') {
+        if (!capturingModeContent && pendingStemLines.length > 0) {
+          const stemBlock = pendingStemLines.join('\n').trim();
+          if (
+            stemBlock &&
+            (STEM_OR_PASSAGE_CUE_PATTERN.test(stemBlock) ||
+              EXAM_HEADER_PATTERN.test(activeSeg.lessonTitle))
+          ) {
+            activeSeg.lines.push(...pendingStemLines);
+          }
+          pendingStemLines = [];
+        }
         capturingModeContent = true;
+      }
+    } else if (hasStemPassageSignal && (mode === 'questions_only' || mode === 'exams_only')) {
+      pendingStemLines.push(line);
+      if (pendingStemLines.length > 24) {
+        pendingStemLines.shift();
       }
     }
 
@@ -858,13 +922,20 @@ export function deterministicExtractFromChunk(
     if (
       mode === 'questions_only' &&
       !isQuestionStart &&
-      /^(?:#{1,4}\s*)?(?:الشرح|تعريف الدرس|أولاً\s*:|التمهيد|مقدمة الدرس)/.test(normLine)
+      !EXAM_HEADER_PATTERN.test(activeSeg.lessonTitle) &&
+      /^(?:#{1,4}\s*)?(?:الشرح|شرح الدرس|تعريف الدرس|التمهيد|مقدمة الدرس)(?:\s*[:：\-]|$)/.test(normLine)
     ) {
       capturingModeContent = false;
+      pendingStemLines = [];
     }
 
     if (capturingModeContent) {
       activeSeg.lines.push(line);
+    } else if (!hasStemPassageSignal) {
+      pendingStemLines.push(line);
+      if (pendingStemLines.length > 18) {
+        pendingStemLines.shift();
+      }
     }
   }
 
@@ -901,7 +972,7 @@ export function deterministicExtractFromChunk(
 export function normalizeQuestionFingerprint(text: string): string {
   return normalizeDigitsToAscii(toStandardArabic(text || ''))
     .replace(/[\u064B-\u065F\u0670\u0640]/g, '') // Strip diacritics & tatweel
-    .replace(/^(?:#{1,6}\s*)?(?:\*\*)?(?:س\s*[0-9]+\s*[:：\-.)]*|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9]+)\s*[:：\-.)]*|[(（]?[0-9]+[)）.\-:]+\s*)/i, '')
+    .replace(/^(?:#{1,6}\s*)?(?:\*\*)?(?:س\s*[0-9]+\s*[:：\-.)]*|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|(?:الحادي|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع)\s+عشر|العشرون|العشرين|[0-9]+)\s*[:：\-.)]*|[(（]?[0-9]+[)）.\-:]+\s*)/i, '')
     .replace(/[«»﴿﴾"'`*_\[\](){}.،؛:!؟?\-–—/\\|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -975,7 +1046,12 @@ function separateAnswersFromSection(
     }
 
     if (capturingAnswer) {
-      if (QUESTION_LINE_PATTERN.test(trimmed) || /^#{1,3}\s+/.test(trimmed)) {
+      if (
+        QUESTION_LINE_PATTERN.test(trimmed) ||
+        /^#{1,3}\s+/.test(trimmed) ||
+        trimmed === '---PAGE_BREAK---' ||
+        EXAM_HEADER_PATTERN.test(trimmed)
+      ) {
         capturingAnswer = false;
         bodyLines.push(line);
       } else {
@@ -1047,30 +1123,37 @@ export function assembleCompilationDocument(
 
   for (const block of nonEmptyBlocks) {
     if (
-      (plan.organizationMode === 'by_book_order' || plan.organizationMode === 'by_topic') &&
+      (plan.organizationMode === 'by_book_order' ||
+        plan.organizationMode === 'by_topic' ||
+        plan.organizationMode === 'by_exam_year') &&
       block.lessonSegments &&
       block.lessonSegments.length > 0
     ) {
       for (const seg of block.lessonSegments) {
+        const segYears = extractYearsFromText(seg.lessonTitle + ' ' + seg.markdown.slice(0, 300));
         expandedUnits.push({
           sourceId: block.sourceId,
           sourceTitle: block.sourceTitle,
           sectionLabel: seg.lessonTitle,
-          yearHint: block.yearHint,
+          yearHint: segYears[0] || block.yearHint,
           sequenceOrder: seg.sequenceOrder,
           markdown: seg.markdown,
         });
       }
-    } else if (plan.organizationMode === 'by_book_order' && /^#{1,3}\s+/m.test(block.markdown)) {
-      // Split AI-extracted chunk markdown by H2/H3 lesson headings to preserve exact TOC lesson flow
+    } else if (
+      (plan.organizationMode === 'by_book_order' || plan.organizationMode === 'by_exam_year') &&
+      /^#{1,3}\s+/m.test(block.markdown)
+    ) {
+      // Split AI-extracted chunk markdown by H2/H3 lesson/exam headings to preserve exact TOC flow & distinct exam papers
       const rawSections = block.markdown.split(/(?=^#{1,2}\s+.+$)/m).filter((s) => s.trim());
       rawSections.forEach((secText, idx) => {
         const firstHeading = secText.match(/^#{1,3}\s+(.+)$/m)?.[1]?.replace(/[*_`]/g, '').trim();
+        const secYears = extractYearsFromText((firstHeading || '') + ' ' + secText.slice(0, 300));
         expandedUnits.push({
           sourceId: block.sourceId,
           sourceTitle: block.sourceTitle,
           sectionLabel: firstHeading || block.sectionLabel || block.sourceTitle,
-          yearHint: block.yearHint,
+          yearHint: secYears[0] || block.yearHint,
           sequenceOrder: (block.sequenceOrder ?? block.chunkIndex * 1000) + idx,
           markdown: secText.trim(),
         });
@@ -1096,7 +1179,8 @@ export function assembleCompilationDocument(
     let title = unit.sectionLabel || unit.sourceTitle;
 
     if (plan.organizationMode === 'by_exam_year' && yearNum > 0) {
-      key = `year::${yearNum}::${unit.sourceId}`;
+      const normalizedBranch = normalizeUnitToken(unit.sectionLabel).slice(0, 65) || 'default';
+      key = `year::${yearNum}::${unit.sourceId}::${normalizedBranch}`;
       title = title.includes(yearStr) ? title : `${unit.sourceTitle} — ${yearStr}`;
     } else if (plan.organizationMode === 'by_source') {
       key = `source::${unit.sourceId}`;
@@ -1390,7 +1474,7 @@ export function applyDeterministicRefinement(
         .split(/\r?\n/)
         .map((line) => {
           const m = line.match(
-            /^(?:\*\*)?(?:س\s*[0-9٠-٩]+|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9٠-٩]+))\s*[:：\-.)]*\s*(.*)$/
+            /^(?:\*\*)?(?:س\s*[0-9٠-٩]+|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|(?:الحادي|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع)\s+عشر|العشرون|العشرين|[0-9٠-٩]+))\s*[:：\-.)]*\s*(.*)$/
           );
           if (m) {
             const rest = m[1].replace(/^\*\*\s*/, '').trim();
@@ -1414,3 +1498,114 @@ export function applyDeterministicRefinement(
 
   return { applied: false, updatedMarkdown: currentMarkdown, description: '' };
 }
+
+/**
+ * Verifies AI-extracted compiler chunk against deterministic extraction to strictly reject
+ * summarization, premature truncation, lazy ellipsis placeholders, or lost underlines/Quran/poetry.
+ */
+export function applyCompilerVerbatimGuard(params: {
+  parsed: {
+    hasMatch?: boolean;
+    sectionLabel?: string;
+    yearHint?: string;
+    itemsCount?: number;
+    extractedMarkdown?: string;
+  };
+  fallbackBlock: ExtractedSourceBlock;
+  directive: CompilationDirective;
+  sourceTitle: string;
+  chunkIndex: number;
+}): { block: ExtractedSourceBlock; usedGuard: boolean; reason?: string } {
+  const { parsed, fallbackBlock, directive, sourceTitle, chunkIndex } = params;
+  const aiMd = (parsed?.extractedMarkdown || '').trim();
+  const fbMd = (fallbackBlock.markdown || '').trim();
+
+  if (!parsed?.hasMatch) {
+    if (fbMd.length > 80) {
+      return { block: fallbackBlock, usedGuard: true, reason: 'missed_deterministic_match' };
+    }
+    return {
+      block: {
+        sourceId: directive.sourceId,
+        sourceTitle,
+        chunkIndex,
+        sectionLabel: parsed?.sectionLabel || fallbackBlock.sectionLabel,
+        yearHint: parsed?.yearHint || fallbackBlock.yearHint,
+        markdown: '',
+        itemsCount: 0,
+      },
+      usedGuard: false,
+    };
+  }
+
+  if (!fbMd) {
+    return {
+      block: {
+        sourceId: directive.sourceId,
+        sourceTitle,
+        chunkIndex,
+        sectionLabel: parsed.sectionLabel || fallbackBlock.sectionLabel,
+        yearHint: parsed.yearHint || fallbackBlock.yearHint,
+        markdown: aiMd,
+        itemsCount: parsed.itemsCount || 1,
+      },
+      usedGuard: false,
+    };
+  }
+
+  // 1. Reject suspicious length truncation or summarization (>35% loss on non-trivial fallback)
+  if (fbMd.length > 250 && aiMd.length < fbMd.length * 0.65) {
+    return { block: fallbackBlock, usedGuard: true, reason: 'char_truncation' };
+  }
+
+  // 2. Reject lazy AI omission placeholders not present in source
+  const ellipsisOmissionRe = /(?:\[\s*بقية\s+الأسئلة[^\]]*\]|وهكذا\s+(?:باقي|بقية)\s+الأسئلة|تم\s+اختصار\s+الأسئلة|\.{3,}\s*إلخ)/i;
+  if (ellipsisOmissionRe.test(aiMd) && !ellipsisOmissionRe.test(fbMd)) {
+    return { block: fallbackBlock, usedGuard: true, reason: 'lazy_omission_marker' };
+  }
+
+  // 3. Protect grammar underlines <u>...</u> ("أعرب ما تحته خط")
+  const fbUnderlines = (fbMd.match(/<u>/gi) || []).length;
+  const aiUnderlines = (aiMd.match(/<u>/gi) || []).length;
+  if (fbUnderlines > 0 && aiUnderlines < Math.ceil(fbUnderlines * 0.85)) {
+    return { block: fallbackBlock, usedGuard: true, reason: 'lost_underlines' };
+  }
+
+  // 4. Protect Quranic verses ﴿...﴾
+  const fbQuran = (fbMd.match(/﴿/g) || []).length;
+  const aiQuran = (aiMd.match(/﴿/g) || []).length;
+  if (fbQuran > 0 && aiQuran < fbQuran) {
+    return { block: fallbackBlock, usedGuard: true, reason: 'lost_quran_brackets' };
+  }
+
+  // 5. Protect Arabic poetry hemistich separators *** / ◈ / ❖
+  const fbPoetry = (fbMd.match(/\*\*\*|◈|❖/g) || []).length;
+  const aiPoetry = (aiMd.match(/\*\*\*|◈|❖/g) || []).length;
+  if (fbPoetry > 0 && aiPoetry < Math.ceil(fbPoetry * 0.85)) {
+    return { block: fallbackBlock, usedGuard: true, reason: 'lost_poetry_couplets' };
+  }
+
+  // 6. Protect question item count parity
+  if (fallbackBlock.itemsCount >= 2) {
+    const aiQuestionCount = aiMd
+      .split(/\r?\n/)
+      .filter((l) => QUESTION_LINE_PATTERN.test(l.trim())).length;
+    if (aiQuestionCount < Math.ceil(fallbackBlock.itemsCount * 0.75)) {
+      return { block: fallbackBlock, usedGuard: true, reason: 'lost_questions' };
+    }
+  }
+
+  return {
+    block: {
+      sourceId: directive.sourceId,
+      sourceTitle,
+      chunkIndex,
+      sectionLabel: parsed.sectionLabel || fallbackBlock.sectionLabel,
+      yearHint: parsed.yearHint || fallbackBlock.yearHint,
+      markdown: aiMd,
+      itemsCount: parsed.itemsCount || fallbackBlock.itemsCount || 1,
+    },
+    usedGuard: false,
+  };
+}
+

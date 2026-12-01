@@ -59,6 +59,10 @@ export interface DashboardMetricsResult {
   windowTotalConversions: number;
   windowTotalPages: number;
   avgPagesPerCompleted: number;
+  prePublishLogs: ConversionLogView[];
+  prePublishTotalPages: number;
+  prePublishTotalWords: number;
+  prePublishTotalBytes: number;
 }
 
 function toLocalDateKey(ts: number): string {
@@ -92,6 +96,12 @@ function classifyExtractionMethod(log: ConversionLogView): { key: string; label:
   }
   if (m === 'hybrid_digital_ocr' || m === 'client_hybrid') {
     return { key: 'hybrid', label: 'استخراج هجين (رقمي + OCR)' };
+  }
+  if (m === 'client_batch_session' || op === 'historical-batch-import') {
+    return { key: 'batch_archive', label: 'جلسات التحويل الجماعي (الأرشيف)' };
+  }
+  if (m === 'client_historical' || op === 'historical-browser-import') {
+    return { key: 'browser_archive', label: 'أرشيف المتصفح (ما قبل النشر)' };
   }
   if (m === 'docx_reader' || op.includes('docx')) {
     return { key: 'docx', label: 'معالجة Word (.docx)' };
@@ -163,8 +173,9 @@ export function buildDashboardMetrics(params: {
   const todayKey = dayKeys[dayKeys.length - 1];
   const todayBucket = dayMap.get(todayKey);
   if (todayBucket) {
-    if (summary.todayConversions > todayBucket.total) {
-      todayBucket.total = summary.todayConversions;
+    const todayNonBlocked = Math.max(0, todayBucket.total - todayBucket.blocked);
+    if (summary.todayConversions > todayNonBlocked) {
+      todayBucket.total += summary.todayConversions - todayNonBlocked;
     }
     if (summary.todayPages > todayBucket.pages) {
       todayBucket.pages = summary.todayPages;
@@ -303,6 +314,22 @@ export function buildDashboardMetrics(params: {
       percentage: Math.round((item.count / totalMethodsCount) * 100),
     }));
 
+  const prePublishLogs = logs.filter(
+    (l) => l.status === 'completed' && l.origin === 'pre_publish'
+  );
+  const prePublishTotalPages = prePublishLogs.reduce(
+    (sum, l) => sum + Math.max(0, Number(l.pagesCount) || 0),
+    0
+  );
+  const prePublishTotalWords = prePublishLogs.reduce(
+    (sum, l) => sum + Math.max(0, Number(l.wordsCount) || 0),
+    0
+  );
+  const prePublishTotalBytes = prePublishLogs.reduce(
+    (sum, l) => sum + Math.max(0, Number(l.fileSize) || 0),
+    0
+  );
+
   return {
     dailySeries,
     topUsers,
@@ -313,5 +340,9 @@ export function buildDashboardMetrics(params: {
     windowTotalConversions,
     windowTotalPages,
     avgPagesPerCompleted,
+    prePublishLogs,
+    prePublishTotalPages,
+    prePublishTotalWords,
+    prePublishTotalBytes,
   };
 }

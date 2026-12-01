@@ -25,20 +25,21 @@ You are working on a production **PDF Converter** studio (**Arabic-first & Bilin
 
 ## 4. UI, Design & Testing Discipline
 - **Zero AI Aesthetics / Zero Native Selects**: Zero AI icons (\`Sparkles\`, \`Bot\`, \`Wand2\`, \`Brain\`, \`Cpu\`), zero emojis, zero AI buzzwords. Use Light (\`#FBFBF9\`) & Dark (\`#0B0D12\`) editorial themes and \`<CustomSelect />\` instead of native \`<select>\`.
-- **Mandatory Pre-Finish Verification**: Run \`npx tsc --noEmit\`, \`npm run build\`, and targeted Vitest characterization suites (\`tests/team-auth-and-model-pool.test.ts\`, \`tests/background-job-and-docx.test.ts\`, \`tests/dropzone-file-sniffing.test.ts\`, \`tests/grammar-syntax-analyzer.test.ts\`, \`tests/smartCompilerCore.test.ts\`, \`tests/quran-auditor.test.ts\`, \`tests/bilingual-docx-and-mcp.test.ts\`) before finishing any change.`;
+- **Mandatory Website ↔ MCP 1:1 Parity (See \`AGENTS.md\`)**: Any feature, route, extraction rule, numbering rule, Smart Correction mode, Compiler action, or bugfix added to the website MUST be mirrored in \`scripts/mcp-server.js\` (14 tools, v3.1.0), CLI runners, \`build:cli-shared\` (\`scripts/shared/*\`), \`server/controllers/infoAndCliRoutes.ts\` (\`/api/cli/tools-info\`, \`/api/info\`, \`bundle.zip\`), \`AgentCliHubPage.tsx\`, \`API_SPEC.md\`, and \`tests/bilingual-docx-and-mcp.test.ts\` in the SAME change.
+- **Mandatory Pre-Finish Verification**: Run \`npm run build:cli-shared\`, \`npx tsc --noEmit\`, \`npm run build\`, and the full Vitest suite (\`npm test\`) before finishing any change.`;
 
 export const PROJECT_CUSTOM_INSTRUCTIONS_AR = `# التعليمات الهندسية المخصصة للوكلاء (Custom Instructions) — PDF Converter
 
 ## 1. هوية المشروع والقواعد الثابتة للمحتوى
 أنت تعمل على منصة **PDF Converter** الإنتاجية لتحويل وتفريغ وتدقيق وتجميع الوثائق العربية وثنائية اللغة (PDF / صور / Word) باستخدام React 19 و Vite و Tailwind CSS v4 و TypeScript و Express + Node 22 وحزمة \`@google/genai\` الرسمية.
-- **الأمانة الحرفية الكاملة (100% Verbatim):** ممنوع التلخيص أو الاختصار أو حذف أي فقرة أو سؤال أو حاشية أثناء تفريغ PDF أو التجميع الذكي. حافظ على الترقيم والجداول والمعادلات الرياضية (KaTeX) وعلامات الترقيم بدقة تامة.
+- **الأمانة الحرفية الكاملة (100% Verbatim):** ممنوع التلخيص أو الاختصار أو حذف أي فقرة أو سؤال أو حاشية أثناء تفريغ PDF أو التجميع الذكي أو المعالجة الموضعية. حافظ على الترقيم والجداول والمعادلات الرياضية (KaTeX) وعلامات الترقيم بدقة تامة.
 - **حماية الرسم العثماني للقرآن الكريم:** يجب الحفاظ على التشكيل والرسم العثماني للآيات داخل أقواس \`﴿...﴾\` والتحقق منها عبر \`quranAuditor.ts\` و\`quranicVerificationAgent.ts\` دون أي تطبيع يُفقد الرسم الأصلي.
 - **الحفاظ على الخطوط السفلية (\`<u>...</u>\`):** النصوص التي تحتها خط (مثل أسئلة «أعرب ما تحته خط») تُستخرج هندسياً من متجهات PDF عبر \`server/pdfUnderlineExtractor.ts\` وتُعرض وتُصدّر إلى Word كـ \`<u>...</u>\` فعلية — لا تحولها أبداً إلى شطب أو نص مجرد.
-- **تصدير Word (.docx) حقيقي:** لا تُصدّر نص Markdown بامتداد \`.docx\`. كل تصدير إلى Word يجب أن يمر عبر \`shared/typographyDocxCore.js\` أو \`/api/export-docx\` لضمان اتجاه RTL الحقيقي والخطوط المعايرة.
+- **تصدير Word (.docx) حقيقي ومحرك الترقيم الذكي:** كل تصدير إلى Word يجب أن يمر عبر \`shared/typographyDocxCore.js\` أو \`/api/export-docx\`. ويجب إزالة قوائم \`<w:numPr>\` المتعارضة والترقيم المكدّس لمنع الترقيم المزدوج نهائياً.
 
 ## 2. قواعد تجمع نماذج جيمناي المجانية والتدوير الذكي
 - التزم بحزمة \`@google/genai\` فقط، وممنوع استخدام النماذج المتوقفة (\`1.5\` و\`2.0\` و\`gemini-pro\`) أو النماذج المدفوعة/التخصصية (\`carbon\` و\`argon\` و\`image\` و\`lyria\` و\`omni\` و\`embedding\` و\`decision\` و\`pro\` المستقلة).
-- جميع المسارات (\`convert-pdf\`، \`backgroundJobManager\`، \`smartCompilerRoutes\`, \`contextual-check\`) تسحب النماذج من \`sharedModelPool\` في \`server/modelPool.ts\` الذي يفحص النماذج الحية تلقائياً ويدوّر بينها بـ Round-Robin مع مشاركة التهدئة.
+- جميع المسارات (\`convert-pdf\`، \`smart-correct\`، \`backgroundJobManager\`، \`smartCompilerRoutes\`، \`contextual-check\`) تسحب النماذج من \`sharedModelPool\` في \`server/modelPool.ts\` الذي يفحص النماذج الحية تلقائياً ويدوّر بينها بـ Round-Robin مع مشاركة التهدئة.
 - استخدم \`buildSafeThinkingConfig(modelId)\` فقط: \`LOW\` لنماذج Hydrogen و 3.7 و 3.8 و 4، و\`MINIMAL\` لبقية 3.x، وإلغاء \`thinkingConfig\` لما دون 3.
 
 ## 3. الخادم والمهام الخلفية والأمان ومنع التوقف
@@ -46,6 +47,7 @@ export const PROJECT_CUSTOM_INSTRUCTIONS_AR = `# التعليمات الهندس
 - بوابة الفريق (\`TeamAuthManager\`) تحمي مسارات \`/api/*\` بكوكي موقعة بـ HMAC-SHA256 وترويسة \`X-Team-Session\`. لا تُضف \`TEAM_ACCESS_CODE\` أو \`HOST\` إلى \`.env.example\` حتى لا تظهر نوافذ إدخال المتغيرات عند النشر.
 - ملف \`index.html\` يجمد \`window.fetch\`: لا تحاول استبدال \`window.fetch\`. استخدم \`apiFetch()\` من \`src/utils/apiClient.ts\` دائماً لطلبات التطبيق الداخلية، واحتفظ بمؤقت \`keepAliveTimeout = 620_000\` ونبضة \`/api/ping\` لمنع الخمول أو إعادة التحميل التلقائية.
 
-## 4. التصميم والاختبار قبل التسليم
+## 4. التصميم، التزامن الإلزامي مع MCP، والاختبار قبل التسليم
 - التصميم تحريري نظيف بثيمين (نهاري \`#FBFBF9\` وداكن \`#0B0D12\`)، وخالٍ تماماً من أي أيقونات أو عبارات ذكاء اصطناعي أو إيموجيز، مع استخدام \`<CustomSelect />\` بدلاً من \`<select>\`.
-- قبل إنهاء أي تعديل: نفّذ \`npx tsc --noEmit\` و \`npm run build\` وشغّل اختبارات Vitest المرتبطة للتأكد من سلامة العقود الحالية.`;
+- **قاعدة التزامن الإلزامي بين الموقع و MCP (انظر \`AGENTS.md\`):** أي ميزة أو إصلاح أو مسار API أو قاعدة ترقيم أو معالجة موضعية أو أداة تجميع تُضاف أو تُحدّث على الموقع **يجب عكسها في نفس التعديل** داخل \`scripts/mcp-server.js\` (الإصدار v3.1.0 — 14 أداة)، وسكربتات CLI، و\`build:cli-shared\`، و\`infoAndCliRoutes.ts\` (\`/api/cli/tools-info\` وحزمة \`bundle.zip\`)، و\`AgentCliHubPage.tsx\`، و\`API_SPEC.md\`، واختبارات \`tests/bilingual-docx-and-mcp.test.ts\`.
+- قبل إنهاء أي تعديل: نفّذ \`npm run build:cli-shared\` و \`npx tsc --noEmit\` و \`npm run build\` وشغّل كافة اختبارات Vitest (\`npm test\`) للتأكد من سلامة الموقع و MCP معاً.`;

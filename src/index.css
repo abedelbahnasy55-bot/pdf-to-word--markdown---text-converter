@@ -66,14 +66,17 @@
 .prose-custom table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1.25rem 0;
+  margin: 0.75rem 0;
   font-size: 0.95rem;
+  direction: inherit;
 }
 
 .prose-custom th,
 .prose-custom td {
   border: 1px solid #cbd5e1;
   padding: 0.625rem 0.875rem;
+  text-align: start;
+  vertical-align: middle;
 }
 
 .dark .prose-custom th,
@@ -82,14 +85,16 @@
 }
 
 .prose-custom th {
-  background-color: #f1f5f9;
-  font-weight: 600;
-  color: #1e293b;
+  background-color: #eef2ff;
+  font-weight: 700;
+  color: #0f172a;
+  border-bottom: 2px solid #94a3b8;
 }
 
 .dark .prose-custom th {
   background-color: #1b202c;
-  color: #e2e8f0;
+  color: #f1f5f9;
+  border-bottom-color: #3b4661;
 }
 
 .prose-custom tr:nth-child(even) td {

@@ -137,6 +137,7 @@ export async function executeWithModelPool(
     }
 
     for (const modelName of modelsToTry) {
+      const attemptStart = Date.now();
       try {
         onModelAttempt?.(round, maxRounds, modelName);
         const response = await runWithTimeout(timeoutMs, buildTimeoutMessage(modelName), () =>
@@ -144,7 +145,7 @@ export async function executeWithModelPool(
         );
         const text = response?.text || "";
         if (text && text.trim().length > 0) {
-          sharedModelPool.recordSuccess(modelName);
+          sharedModelPool.recordSuccess(modelName, Date.now() - attemptStart);
           return {
             kind: "success",
             model: modelName,
@@ -152,6 +153,25 @@ export async function executeWithModelPool(
           };
         }
       } catch (err: unknown) {
+        if (sharedModelPool.adaptThinkingConfigOnError(modelName, err)) {
+          try {
+            const retryStart = Date.now();
+            const retryResponse = await runWithTimeout(timeoutMs, buildTimeoutMessage(modelName), () =>
+              generateForModel(modelName, ai)
+            );
+            const retryText = retryResponse?.text || "";
+            if (retryText && retryText.trim().length > 0) {
+              sharedModelPool.recordSuccess(modelName, Date.now() - retryStart);
+              return {
+                kind: "success",
+                model: modelName,
+                responseText: retryText,
+              };
+            }
+          } catch (retryErr: unknown) {
+            err = retryErr;
+          }
+        }
         lastError = err;
         sharedModelPool.classifyAndRecordError(modelName, err);
         onModelError?.(modelName, err);
@@ -233,7 +253,7 @@ export function classifyGeminiHttpError(error: unknown): ClassifiedGeminiHttpErr
     status: 500,
     body: {
       success: false,
-      error: rawError,
+      error: "تعذر إتمام عملية التحويل حالياً. تم تسجيل التفاصيل لدينا، يرجى المحاولة مرة أخرى.",
       isRateLimit: false,
     },
   };

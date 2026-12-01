@@ -168,4 +168,77 @@ describe('ModelPoolManager dynamic filtering, thinkingConfig & round-robin rotat
     // Round-robin shifts starting model between consecutive calls
     expect(candidates1[0]).not.toBe(candidates2[0]);
   });
+
+  it('omits maxOutputTokens during probes, retries thinkingLevel mismatch cleanly, and prioritizes verified_free models ahead of unprobed candidates', async () => {
+    const pool = new ModelPoolManager();
+    const seenConfigs: Record<string, any[]> = {};
+    const fakeAi: any = {
+      models: {
+        list: async () =>
+          (async function* () {
+            yield { name: 'models/gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen', supportedActions: ['generateContent'] };
+            yield { name: 'models/gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash Lite', supportedActions: ['generateContent'] };
+            yield { name: 'models/gemini-3.6-flash', displayName: 'Gemini 3.6 Flash', supportedActions: ['generateContent'] };
+            yield { name: 'models/gemini-4-neon', displayName: 'Gemini 4 Neon', supportedActions: ['generateContent'] };
+          })(),
+        generateContent: async ({ model, config }: { model: string; config?: any }) => {
+          seenConfigs[model] = seenConfigs[model] || [];
+          seenConfigs[model].push(config);
+          if (model === 'gemini-3.6-flash') {
+            throw new Error('429 RESOURCE_EXHAUSTED quota exceeded limit: 0');
+          }
+          if (model === 'gemini-3.5-flash-lite' && config?.thinkingConfig?.thinkingLevel === ThinkingLevel.MINIMAL) {
+            throw new Error('400 INVALID_ARGUMENT thinking level MINIMAL is not supported');
+          }
+          return { text: '1' };
+        },
+      },
+    };
+
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'dummy-key-for-mock';
+    try {
+      await pool.discoverAndVerify(fakeAi, { probeActive: true });
+    } finally {
+      if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevKey;
+    }
+
+    // No probe should pass tiny maxOutputTokens that starves thinking output
+    expect(seenConfigs['gemini-4-hydrogen']?.[0]?.maxOutputTokens).toBeUndefined();
+    expect(seenConfigs['gemini-3.5-flash-lite']?.length).toBe(2);
+
+    const snap = pool.getSnapshot();
+    expect(snap.verifiedCount).toBe(3); // hydrogen + 3.5-flash-lite + baseline 3.1-flash-lite
+    expect(snap.models.find((m) => m.id === 'gemini-4-neon')).toBeUndefined();
+    expect(snap.models.find((m) => m.id === 'gemini-3.6-flash')?.status).toBe('paid_required');
+    expect(snap.models.find((m) => m.id === 'gemini-4-hydrogen')?.avgLatencyMs).toBeGreaterThan(0);
+
+    // Verified models stay strictly ahead of paid/excluded ones
+    const active = pool.getCandidateModels();
+    expect(active).not.toContain('gemini-3.6-flash');
+    expect(active).toContain('gemini-4-hydrogen');
+    expect(active).toContain('gemini-3.5-flash-lite');
+  });
+
+  it('classifies standard Google 429 boilerplate ("check your plan and billing details") as temporary minute cooldown, NOT paid_required', () => {
+    const pool = new ModelPoolManager();
+    const res = pool.classifyAndRecordError(
+      'gemini-4-hydrogen',
+      new Error(
+        '429 RESOURCE_EXHAUSTED: You exceeded your current quota, please check your plan and billing details. Please retry in 14.2s.'
+      )
+    );
+    expect(res.kind).toBe('quota_minute');
+    expect(res.retryAfterSeconds).toBeLessThanOrEqual(65);
+    const entry = pool.getSnapshot().models.find((m) => m.id === 'gemini-4-hydrogen');
+    expect(entry?.status).toBe('cooldown');
+
+    // Genuine limit: 0 still classifies as paid_required
+    const paidRes = pool.classifyAndRecordError(
+      'gemini-3.8-flash',
+      new Error('429 RESOURCE_EXHAUSTED: Quota exceeded for metric free_tier_requests, limit: 0')
+    );
+    expect(paidRes.kind).toBe('paid_required');
+  });
 });

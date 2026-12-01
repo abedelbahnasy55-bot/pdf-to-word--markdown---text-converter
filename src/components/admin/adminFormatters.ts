@@ -1,4 +1,9 @@
-import type { ConversionStatus, UserAccessMode } from '../../model/governance';
+import type {
+  ConversionOrigin,
+  ConversionStatus,
+  UserAccessMode,
+  UserRoleTier,
+} from '../../model/governance';
 
 export function formatAdminDateTime(ts?: number): string {
   if (!ts || !Number.isFinite(ts)) return '—';
@@ -24,6 +29,16 @@ export function formatRelativeTimeAr(ts?: number): string {
   return `منذ ${Math.floor(diffSec / 86400)} يوم`;
 }
 
+export function formatUptimeAr(seconds?: number): string {
+  if (!seconds || seconds <= 0) return 'أقل من دقيقة';
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days} يوم و${hours} س`;
+  if (hours > 0) return `${hours} س و${mins} د`;
+  return `${Math.max(1, mins)} دقيقة`;
+}
+
 export function formatDurationMs(ms?: number): string {
   if (!ms || ms <= 0) return '—';
   if (ms < 1000) return `${ms} م.ث`;
@@ -38,7 +53,53 @@ export function formatFileSizeCompact(bytes?: number): string {
   if (!bytes || bytes <= 0) return '—';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function getUserRoleView(role?: UserRoleTier): {
+  label: string;
+  badgeClass: string;
+} {
+  switch (role) {
+    case 'vip':
+      return {
+        label: 'أولوية VIP',
+        badgeClass:
+          'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
+      };
+    case 'restricted':
+      return {
+        label: 'صلاحيات مقيّدة',
+        badgeClass:
+          'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
+      };
+    case 'standard':
+    default:
+      return {
+        label: 'قياسي',
+        badgeClass:
+          'bg-slate-50 dark:bg-[#1B202C] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#2A3142]',
+      };
+  }
+}
+
+export function getOriginView(origin?: ConversionOrigin): {
+  label: string;
+  badgeClass: string;
+} {
+  if (origin === 'pre_publish') {
+    return {
+      label: 'أرشيف قبل النشر',
+      badgeClass:
+        'bg-slate-100 dark:bg-[#1E2433] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#2E3648]',
+    };
+  }
+  return {
+    label: 'تحويل مباشر',
+    badgeClass:
+      'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
+  };
 }
 
 export function getAccessModeView(mode: UserAccessMode): {
@@ -111,6 +172,15 @@ export function getConversionStatusView(status: ConversionStatus): {
 export function getOperationLabelAr(operation: string, method: string): string {
   const op = operation || '';
   const m = method || '';
+  if (op === 'historical-batch-import' || m === 'client_batch_session') {
+    return 'جلسة تحويل جماعية (أرشيف)';
+  }
+  if (op === 'historical-browser-import' || m === 'client_historical') {
+    return 'أرشيف المتصفح (ما قبل النشر)';
+  }
+  if (op === 'admin-backup-import') {
+    return 'استيراد نسخة احتياطية';
+  }
   if (op === 'background-job') {
     if (m === 'direct_digital_extraction') return 'خلفية الخادم (رقمي مباشر)';
     if (m === 'hybrid_digital_ocr') return 'خلفية الخادم (هجين رقمي + OCR)';

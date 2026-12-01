@@ -1,7 +1,7 @@
 {
   "name": "books-word-converter-cli",
-  "version": "1.1.0",
-  "description": "Standalone CLI Batch Runner & MCP Server for high-fidelity PDF and book conversion to Word (.docx) and Markdown",
+  "version": "3.1.0",
+  "description": "Standalone CLI Batch Runner & MCP Server v3.1 (14 Tools) for high-fidelity Arabic/bilingual PDF conversion, smart DOCX numbering, targeted smart correction, offline semantic search, and calibrated Word (.docx) export",
   "type": "module",
   "main": "batch-runner.js",
   "scripts": {
@@ -9,7 +9,7 @@
     "mcp": "node mcp-server.js"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
+    "@google/genai": "^3.6.1",
     "docx": "^9.7.1",
     "jszip": "^3.10.1",
     "pdf-lib": "^1.17.1",

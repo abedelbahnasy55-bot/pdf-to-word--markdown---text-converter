@@ -41,6 +41,8 @@ export async function generateBatchZipBlob(
   const mdFolder = !onlyWord && includeMarkdown ? zip.folder('ملفات_نصية_Markdown') : null;
   const txtFolder = !onlyWord && includeText ? zip.folder('ملفات_نص_خام_Text') : null;
 
+  const usedBaseCounts = new Map<string, number>();
+
   for (let i = 0; i < validDocs.length; i++) {
     const doc = validDocs[i];
     validCount++;
@@ -48,20 +50,26 @@ export async function generateBatchZipBlob(
     totalPagesSum += docPages;
 
     const baseName = doc.name.replace(/\.[^/.]+$/, '');
+    const stem = (baseName || `document_${i + 1}`).trim();
+    const baseKey = stem.toLowerCase();
+    const count = (usedBaseCounts.get(baseKey) || 0) + 1;
+    usedBaseCounts.set(baseKey, count);
+    const uniqueBaseName = count > 1 ? `${stem} (${count})` : stem;
+
     onProgress?.(i + 1, validDocs.length, doc.name);
 
     // 1. Generate DOCX Blob with 100% RTL, table and page parity
     try {
       const isRtl = doc.result?.textDirection === 'rtl' || Boolean(doc.result?.hasArabicText);
       const docxBlob = await generateDocxBlob({
-        title: doc.result?.title || baseName,
+        title: doc.result?.title || uniqueBaseName,
         markdown: doc.result?.markdown || '',
         isRtl,
         author: 'PDF Converter',
       });
 
       // Place the Word document directly in the root of the ZIP
-      const docxName = `${baseName}.docx`;
+      const docxName = `${uniqueBaseName}.docx`;
       zip.file(docxName, docxBlob);
     } catch (err) {
       console.error(`Error generating docx for ${doc.name} in zip:`, err);
@@ -69,17 +77,17 @@ export async function generateBatchZipBlob(
 
     // 2. Add Markdown source if requested
     if (includeMarkdown && mdFolder && doc.result?.markdown) {
-      mdFolder.file(`${baseName}.md`, doc.result.markdown);
+      mdFolder.file(`${uniqueBaseName}.md`, doc.result.markdown);
     }
 
     // 3. Add Plain Text (.txt)
     if (txtFolder) {
       const plainTextContent = doc.result?.plainText || doc.result?.markdown || '';
-      txtFolder.file(`${baseName}.txt`, plainTextContent);
+      txtFolder.file(`${uniqueBaseName}.txt`, plainTextContent);
     }
 
     summaryLines.push(
-      `${i + 1}. ${baseName}.docx — [${docPages} صفحة] — تطابق تام 1:1 مع أصل الـ PDF`
+      `${i + 1}. ${uniqueBaseName}.docx — [${docPages} صفحة] — تطابق تام 1:1 مع أصل الـ PDF`
     );
   }
 

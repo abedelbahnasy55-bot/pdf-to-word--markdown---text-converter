@@ -18,6 +18,7 @@ import {
   deterministicExtractFromChunk,
   extractSourceOutline,
   splitMarkdownIntoSafeChunks,
+  type AnswersPlacement,
   type CompilationPlan,
   type CompilerSourceCatalogItem,
   type ExtractedSourceBlock,
@@ -31,6 +32,7 @@ import {
   type SemanticKindFilter,
   type SemanticSearchResponse,
 } from '../../shared/semanticSearchCore';
+import type { AnswersPlacementOverride, TriStateToggle } from '../model/compiler';
 
 export type CompilerStageId =
   | 'converting_sources'
@@ -74,6 +76,18 @@ export interface CompiledAnthologyResult {
   combinedReferenceSourceText: string;
 }
 
+export function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: string }).name;
+  return name === 'AbortError';
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException('تم إيقاف العملية بواسطة المستخدم.', 'AbortError');
+  }
+}
+
 export function buildSourceItemFromConversion(
   id: string,
   origin: 'batch' | 'history' | 'upload',
@@ -115,14 +129,12 @@ export function mergeAvailableSources(
   const seenKeys = new Set<string>();
   const combined: CompilerSourceItem[] = [];
 
-  // 1. Studio direct uploads first so newly dropped books appear right at top
   for (const up of uploadedStudioSources) {
     seenKeys.add(up.id);
     seenKeys.add(`name:${up.fileName.toLowerCase()}`);
     combined.push(up);
   }
 
-  // 2. Active Batch Session items that are converted
   if (batchItems) {
     for (const b of batchItems) {
       if (b.status === 'done' && b.result) {
@@ -138,7 +150,6 @@ export function mergeAvailableSources(
     }
   }
 
-  // 3. Saved History items
   for (const h of historyItems) {
     const key = `name:${h.fileName.toLowerCase()}`;
     if (!seenKeys.has(h.id) && !seenKeys.has(key)) {
@@ -159,12 +170,62 @@ export function mergeAvailableSources(
   return combined;
 }
 
+export async function convertSingleStudioSource(params: {
+  source: CompilerSourceItem;
+  onSourceUpdated: (updated: CompilerSourceItem) => void;
+  onNewlyConvertedSave?: (res: ConversionResult, file: File) => Promise<void>;
+  onProgressMessage?: (msg: string) => void;
+}): Promise<CompilerSourceItem> {
+  const { source, onSourceUpdated, onNewlyConvertedSave, onProgressMessage } = params;
+  if (!source.file || source.file.size === 0) {
+    const errored: CompilerSourceItem = {
+      ...source,
+      status: 'error',
+      error: 'الملف غير متاح للتحويل التلقائي.',
+    };
+    onSourceUpdated(errored);
+    return errored;
+  }
+
+  onSourceUpdated({ ...source, status: 'converting', error: undefined });
+  try {
+    const convRes = await convertDocumentFile(source.file, CONVERSION_DEFAULTS, (prog) => {
+      onProgressMessage?.(`«${source.fileName}»: ${prog.statusMessage || `${prog.percentage}%`}`);
+    });
+    if (onNewlyConvertedSave) {
+      await onNewlyConvertedSave(convRes, source.file).catch(() => {});
+    }
+    const readyItem = buildSourceItemFromConversion(
+      source.id,
+      source.origin,
+      source.fileName,
+      source.fileSize,
+      convRes,
+      source.file
+    );
+    onSourceUpdated(readyItem);
+    return readyItem;
+  } catch (err: any) {
+    const errored: CompilerSourceItem = {
+      ...source,
+      status: 'error',
+      error: err?.message || 'تعذر تحويل الملف',
+    };
+    onSourceUpdated(errored);
+    return errored;
+  }
+}
+
 export async function runSmartCompilationPipeline(params: {
   instruction: string;
   repetitionPolicy: RepetitionPolicy;
   sources: CompilerSourceItem[];
   organizationModeOverride?: OrganizationMode | 'auto';
+  answersPlacementOverride?: AnswersPlacementOverride;
+  unifyQuestionNumberingOverride?: TriStateToggle;
+  includeTableOfContentsOverride?: TriStateToggle;
   manualUnitFilters?: Record<string, { includeUnits: string[]; excludeUnits: string[] }>;
+  signal?: AbortSignal;
   onProgress: (prog: CompilerPipelineProgress) => void;
   onSourceUpdated: (updatedSource: CompilerSourceItem) => void;
   onNewlyConvertedSave?: (res: ConversionResult, file: File) => Promise<void>;
@@ -174,12 +235,17 @@ export async function runSmartCompilationPipeline(params: {
     repetitionPolicy,
     sources,
     organizationModeOverride = 'auto',
+    answersPlacementOverride = 'auto',
+    unifyQuestionNumberingOverride = 'auto',
+    includeTableOfContentsOverride = 'auto',
     manualUnitFilters = {},
+    signal,
     onProgress,
     onSourceUpdated,
     onNewlyConvertedSave,
   } = params;
 
+  throwIfAborted(signal);
   const startedAt = Date.now();
   const resolvedSources: CompilerSourceItem[] = [];
 
@@ -188,6 +254,8 @@ export async function runSmartCompilationPipeline(params: {
   let convertedCount = 0;
 
   for (const src of sources) {
+    throwIfAborted(signal);
+
     if (src.status === 'ready' && src.result) {
       resolvedSources.push(src);
       continue;
@@ -203,7 +271,7 @@ export async function runSmartCompilationPipeline(params: {
     }
 
     convertedCount++;
-    onSourceUpdated({ ...src, status: 'converting' });
+    onSourceUpdated({ ...src, status: 'converting', error: undefined });
     onProgress({
       stage: 'converting_sources',
       stageLabel: 'تحويل المصادر المرفوعة تلقائياً',
@@ -215,6 +283,7 @@ export async function runSmartCompilationPipeline(params: {
 
     try {
       const convRes = await convertDocumentFile(src.file, CONVERSION_DEFAULTS, (prog) => {
+        if (signal?.aborted) return;
         onProgress({
           stage: 'converting_sources',
           stageLabel: 'تحويل المصادر المرفوعة تلقائياً',
@@ -228,6 +297,7 @@ export async function runSmartCompilationPipeline(params: {
         });
       });
 
+      throwIfAborted(signal);
       if (onNewlyConvertedSave) {
         await onNewlyConvertedSave(convRes, src.file).catch(() => {});
       }
@@ -243,6 +313,10 @@ export async function runSmartCompilationPipeline(params: {
       onSourceUpdated(readyItem);
       resolvedSources.push(readyItem);
     } catch (err: any) {
+      if (isAbortError(err) || signal?.aborted) {
+        onSourceUpdated({ ...src, status: 'pending_conversion' });
+        throw new DOMException('تم إيقاف العملية بواسطة المستخدم.', 'AbortError');
+      }
       onSourceUpdated({
         ...src,
         status: 'error',
@@ -251,11 +325,13 @@ export async function runSmartCompilationPipeline(params: {
     }
   }
 
+  throwIfAborted(signal);
+
   if (resolvedSources.length === 0) {
     throw new Error('لم تتوفر أي مصادر جاهزة للتجميع. تأكد من نجاح تحويل مصدر واحد على الأقل.');
   }
 
-  // Build compact catalog with outlines for the AI Planner
+  // Stage 2: Build compact catalog with outlines for the Planner
   onProgress({
     stage: 'planning',
     stageLabel: 'تحليل الطلب وبناء خطة التجميع',
@@ -285,18 +361,39 @@ export async function runSmartCompilationPipeline(params: {
 
   let plan: CompilationPlan;
   try {
-    plan = await postCompilerPlanRequest<CompilationPlan>({
-      instruction,
-      repetitionPolicy,
-      sources: catalog,
-    });
-  } catch {
+    plan = await postCompilerPlanRequest<CompilationPlan>(
+      {
+        instruction,
+        repetitionPolicy,
+        sources: catalog,
+      },
+      signal
+    );
+  } catch (err) {
+    if (isAbortError(err) || signal?.aborted) {
+      throw new DOMException('تم إيقاف العملية بواسطة المستخدم.', 'AbortError');
+    }
     plan = buildDeterministicPlan(instruction, repetitionPolicy, catalog);
   }
 
-  // Apply explicit UI organization mode override & per-source Lesson Inspector filters
+  throwIfAborted(signal);
+
+  // Apply explicit Studio structural overrides
   if (organizationModeOverride && organizationModeOverride !== 'auto') {
     plan.organizationMode = organizationModeOverride;
+  }
+  if (answersPlacementOverride && answersPlacementOverride !== 'auto') {
+    plan.answersPlacement = answersPlacementOverride as AnswersPlacement;
+  }
+  if (unifyQuestionNumberingOverride === 'on') {
+    plan.unifyQuestionNumbering = true;
+  } else if (unifyQuestionNumberingOverride === 'off') {
+    plan.unifyQuestionNumbering = false;
+  }
+  if (includeTableOfContentsOverride === 'on') {
+    plan.includeTableOfContents = true;
+  } else if (includeTableOfContentsOverride === 'off') {
+    plan.includeTableOfContents = false;
   }
 
   plan.sourceDirectives = plan.sourceDirectives.map((dir) => {
@@ -327,7 +424,7 @@ export async function runSmartCompilationPipeline(params: {
     const directive = directiveBySource.get(src.id);
     if (!directive || !directive.include) continue;
     const md = src.result?.markdown || src.result?.plainText || '';
-    const chunks = splitMarkdownIntoSafeChunks(md, 18000);
+    const chunks = splitMarkdownIntoSafeChunks(md, 12000);
     for (const chunk of chunks) {
       chunkJobs.push({ source: src, directive, chunk });
     }
@@ -335,6 +432,7 @@ export async function runSmartCompilationPipeline(params: {
 
   const extractedBlocks: ExtractedSourceBlock[] = [];
   for (let i = 0; i < chunkJobs.length; i++) {
+    throwIfAborted(signal);
     const job = chunkJobs[i];
     const pct = 40 + Math.round(((i + 1) / Math.max(1, chunkJobs.length)) * 35);
     onProgress({
@@ -347,19 +445,25 @@ export async function runSmartCompilationPipeline(params: {
     });
 
     try {
-      const block = await postCompilerExtractRequest<ExtractedSourceBlock>({
-        sourceId: job.source.id,
-        sourceTitle: job.source.title,
-        chunkIndex: job.chunk.chunkIndex,
-        contextHeader: job.chunk.contextHeader,
-        chunkMarkdown: job.chunk.markdown,
-        directive: job.directive,
-        instruction,
-      });
+      const block = await postCompilerExtractRequest<ExtractedSourceBlock>(
+        {
+          sourceId: job.source.id,
+          sourceTitle: job.source.title,
+          chunkIndex: job.chunk.chunkIndex,
+          contextHeader: job.chunk.contextHeader,
+          chunkMarkdown: job.chunk.markdown,
+          directive: job.directive,
+          instruction,
+        },
+        signal
+      );
       if (block.markdown && block.markdown.trim().length > 0) {
         extractedBlocks.push(block);
       }
-    } catch {
+    } catch (err) {
+      if (isAbortError(err) || signal?.aborted) {
+        throw new DOMException('تم إيقاف العملية بواسطة المستخدم.', 'AbortError');
+      }
       const fallbackBlock = deterministicExtractFromChunk(
         job.chunk.markdown,
         job.directive,
@@ -373,10 +477,12 @@ export async function runSmartCompilationPipeline(params: {
     }
   }
 
+  throwIfAborted(signal);
+
   // Stage 4: Intelligent merge & publication formatting (respecting useful repetitions)
   onProgress({
     stage: 'assembling',
-    stageLabel: 'الدمج الذكي والتنسيق الأكاديمي',
+    stageLabel: 'الدمج والتنسيق الأكاديمي',
     detailMessage: 'تنظيم الأقسام والفهرس، حفظ التكرارات المفيدة بين الامتحانات، وتنسيق الجداول والترقيم...',
     percentage: 82,
     currentStepIndex: 1,
@@ -432,7 +538,7 @@ export async function runSmartCompilationPipeline(params: {
       (finalized.textCleanerReport.totalReplacements || 0) +
       (finalized.strictQAResult.repairedCount || 0),
     fixedItemsSummary: [
-      `تجميع ذكي من (${resolvedSources.length}) مصادر`,
+      `تجميع من (${resolvedSources.length}) مصادر`,
       `التطابق المجهري: ${finalized.microscopicAuditReport.summary.wordFidelityRatio}%`,
       ...(finalized.strictQAResult.verdictArabic ? [finalized.strictQAResult.verdictArabic] : []),
     ],
@@ -465,21 +571,27 @@ export async function refineCompilationDocument(params: {
   currentResult: ConversionResult;
   editRequest: string;
   referenceSourceText: string;
+  signal?: AbortSignal;
 }): Promise<{ updatedResult: ConversionResult; assistantReply: string; mode: string }> {
-  const { currentResult, editRequest, referenceSourceText } = params;
+  const { currentResult, editRequest, referenceSourceText, signal } = params;
+  throwIfAborted(signal);
   const currentMarkdown = currentResult.markdown || currentResult.plainText || '';
 
   const refineResponse = await postCompilerRefineRequest<{
     updatedMarkdown: string;
     assistantReply: string;
     mode: string;
-  }>({
-    currentMarkdown,
-    editRequest,
-    compilationTitle: currentResult.title,
-  });
+  }>(
+    {
+      currentMarkdown,
+      editRequest,
+      compilationTitle: currentResult.title,
+    },
+    signal
+  );
 
-  // Re-run Microscopic + Cleaner + Strict QA on every interactive refinement!
+  throwIfAborted(signal);
+
   const finalized = runMicroscopicFinalizationPipeline(
     referenceSourceText || currentResult.sourceExtractText || refineResponse.updatedMarkdown,
     refineResponse.updatedMarkdown,
@@ -515,20 +627,23 @@ export async function refineCompilationDocument(params: {
 export async function askAssistantAboutSources(params: {
   question: string;
   sources: CompilerSourceItem[];
+  signal?: AbortSignal;
   onProgress?: (prog: CompilerPipelineProgress) => void;
   onSourceUpdated?: (updatedSource: CompilerSourceItem) => void;
   onNewlyConvertedSave?: (res: ConversionResult, file: File) => Promise<void>;
 }): Promise<{ answer: string; modelUsed: string }> {
-  const { question, sources, onProgress, onSourceUpdated, onNewlyConvertedSave } = params;
+  const { question, sources, signal, onProgress, onSourceUpdated, onNewlyConvertedSave } = params;
+  throwIfAborted(signal);
   const readySources: CompilerSourceItem[] = [];
 
   for (const src of sources) {
+    throwIfAborted(signal);
     if (src.status === 'ready' && src.result) {
       readySources.push(src);
       continue;
     }
     if (src.file && src.file.size > 0) {
-      onSourceUpdated?.({ ...src, status: 'converting' });
+      onSourceUpdated?.({ ...src, status: 'converting', error: undefined });
       onProgress?.({
         stage: 'converting_sources',
         stageLabel: 'قراءة وفهرسة الملف قبل الإجابة',
@@ -539,6 +654,7 @@ export async function askAssistantAboutSources(params: {
       });
       try {
         const convRes = await convertDocumentFile(src.file, CONVERSION_DEFAULTS);
+        throwIfAborted(signal);
         await onNewlyConvertedSave?.(convRes, src.file).catch(() => {});
         const ready = buildSourceItemFromConversion(
           src.id,
@@ -551,6 +667,10 @@ export async function askAssistantAboutSources(params: {
         onSourceUpdated?.(ready);
         readySources.push(ready);
       } catch (err: any) {
+        if (isAbortError(err) || signal?.aborted) {
+          onSourceUpdated?.({ ...src, status: 'pending_conversion' });
+          throw new DOMException('تم إيقاف العملية بواسطة المستخدم.', 'AbortError');
+        }
         onSourceUpdated?.({
           ...src,
           status: 'error',
@@ -559,6 +679,8 @@ export async function askAssistantAboutSources(params: {
       }
     }
   }
+
+  throwIfAborted(signal);
 
   if (readySources.length === 0) {
     throw new Error('يرجى تحديد مصدر جاهز واحد على الأقل للإجابة عن سؤالك.');
@@ -581,10 +703,13 @@ export async function askAssistantAboutSources(params: {
     };
   });
 
-  return await postCompilerAskRequest<{ answer: string; modelUsed: string }>({
-    question,
-    sources: payloadSources,
-  });
+  return await postCompilerAskRequest<{ answer: string; modelUsed: string }>(
+    {
+      question,
+      sources: payloadSources,
+    },
+    signal
+  );
 }
 
 export async function runSemanticSearchAcrossSources(params: {
@@ -594,6 +719,7 @@ export async function runSemanticSearchAcrossSources(params: {
   scopeMode: 'all' | 'selected';
   selectedSourceIds: string[];
   topK?: number;
+  signal?: AbortSignal;
   onStatusMessage?: (msg: string) => void;
   onSourceUpdated?: (updatedSource: CompilerSourceItem) => void;
   onNewlyConvertedSave?: (res: ConversionResult, file: File) => Promise<void>;
@@ -605,11 +731,13 @@ export async function runSemanticSearchAcrossSources(params: {
     scopeMode,
     selectedSourceIds,
     topK = 12,
+    signal,
     onStatusMessage,
     onSourceUpdated,
     onNewlyConvertedSave,
   } = params;
 
+  throwIfAborted(signal);
   const cleanQuery = query.trim();
   if (!cleanQuery) {
     throw new Error('يرجى كتابة كلمة أو سؤال أو موضوع للبحث الدلالي.');
@@ -633,6 +761,7 @@ export async function runSemanticSearchAcrossSources(params: {
   let convertedIdx = 0;
 
   for (const src of scopedSources) {
+    throwIfAborted(signal);
     if (src.status === 'ready' && src.result) {
       readySources.push({
         id: src.id,
@@ -644,12 +773,13 @@ export async function runSemanticSearchAcrossSources(params: {
 
     if (src.file && src.file.size > 0) {
       convertedIdx++;
-      onSourceUpdated?.({ ...src, status: 'converting' });
+      onSourceUpdated?.({ ...src, status: 'converting', error: undefined });
       onStatusMessage?.(
         `جاري تحويل وفهرسة «${src.fileName}» (${convertedIdx} من ${pendingCount}) للبحث الدلالي...`
       );
       try {
         const convRes = await convertDocumentFile(src.file, CONVERSION_DEFAULTS);
+        throwIfAborted(signal);
         await onNewlyConvertedSave?.(convRes, src.file).catch(() => {});
         const readyItem = buildSourceItemFromConversion(
           src.id,
@@ -666,6 +796,10 @@ export async function runSemanticSearchAcrossSources(params: {
           markdown: convRes.markdown || convRes.plainText || '',
         });
       } catch (err: any) {
+        if (isAbortError(err) || signal?.aborted) {
+          onSourceUpdated?.({ ...src, status: 'pending_conversion' });
+          throw new DOMException('تم إيقاف البحث.', 'AbortError');
+        }
         onSourceUpdated?.({
           ...src,
           status: 'error',
@@ -674,6 +808,8 @@ export async function runSemanticSearchAcrossSources(params: {
       }
     }
   }
+
+  throwIfAborted(signal);
 
   if (readySources.length === 0) {
     throw new Error('تعذر تجهيز أي ملف صالح للبحث الدلالي. تأكد من سلامة الملفات المرفوعة.');
@@ -691,7 +827,6 @@ export async function runSemanticSearchAcrossSources(params: {
     };
   }
 
-  // Cap payload evenly across sources to stay well within server 300-passage limit
   const MAX_PASSAGES = 260;
   let boundedPassages = passages;
   if (passages.length > MAX_PASSAGES) {
@@ -705,10 +840,13 @@ export async function runSemanticSearchAcrossSources(params: {
     });
   }
 
-  return await postCompilerSemanticSearchRequest<SemanticSearchResponse>({
-    query: cleanQuery,
-    passages: boundedPassages,
-    topK,
-    minScore: 0.18,
-  });
+  return await postCompilerSemanticSearchRequest<SemanticSearchResponse>(
+    {
+      query: cleanQuery,
+      passages: boundedPassages,
+      topK,
+      minScore: 0.18,
+    },
+    signal
+  );
 }

@@ -4,6 +4,7 @@ import {
   buildDeterministicPlan,
   deterministicExtractFromChunk,
   applyDeterministicRefinement,
+  applyCompilerVerbatimGuard,
   type CompilationPlan,
   type CompilerSourceCatalogItem,
   type CompilationDirective,
@@ -14,7 +15,9 @@ import {
   rankSemanticPassagesHybrid,
   type SearchablePassage,
 } from "../shared/semanticSearchCore.js";
-import { sharedModelPool } from "./modelPool.js";
+import { sharedModelPool, buildSafeThinkingConfig } from "./modelPool.js";
+import { buildUnifiedCompilerExtractAdditions } from "../shared/transcriptionPrompt.js";
+import { logServerError, sanitizeMarkdownOutput } from "./utils/errorLogger.js";
 
 const EMBEDDING_MODEL = "gemini-embedding-2";
 const MAX_EMBEDDING_CACHE = 3000;
@@ -104,19 +107,33 @@ async function generateWithTimeout(
 async function runCompilerModelCascade(
   ai: GoogleGenAI,
   buildParams: (model: string) => Parameters<GoogleGenAI["models"]["generateContent"]>[0],
-  timeoutMs: number = 35000
+  timeoutMs: number = 45000
 ): Promise<{ text: string; modelUsed: string }> {
   let lastError: unknown = null;
   const modelsToTry = sharedModelPool.getCandidateModels();
   for (const model of modelsToTry) {
+    const attemptStart = Date.now();
     try {
       const response = await generateWithTimeout(ai, buildParams(model), timeoutMs);
       const text = response?.text || "";
       if (text.trim().length > 0) {
-        sharedModelPool.recordSuccess(model);
+        sharedModelPool.recordSuccess(model, Date.now() - attemptStart);
         return { text, modelUsed: model };
       }
     } catch (err) {
+      if (sharedModelPool.adaptThinkingConfigOnError(model, err)) {
+        try {
+          const retryStart = Date.now();
+          const retryResponse = await generateWithTimeout(ai, buildParams(model), timeoutMs);
+          const retryText = retryResponse?.text || "";
+          if (retryText.trim().length > 0) {
+            sharedModelPool.recordSuccess(model, Date.now() - retryStart);
+            return { text: retryText, modelUsed: model };
+          }
+        } catch (retryErr) {
+          err = retryErr;
+        }
+      }
       lastError = err;
       sharedModelPool.classifyAndRecordError(model, err);
       console.warn(`[SmartCompiler] Model ${model} failed:`, (err as any)?.message || err);
@@ -186,6 +203,7 @@ export function registerSmartCompilerRoutes(
             model,
             contents: `طلب المستخدم:\n"${instruction}"\n\nسياسة التكرار المختارة من الواجهة: ${policy}\n\nكتالوج المصادر:\n${JSON.stringify(catalogSummary, null, 2)}`,
             config: {
+              ...buildSafeThinkingConfig(model),
               systemInstruction,
               responseMimeType: "application/json",
               responseSchema: {
@@ -311,13 +329,15 @@ export function registerSmartCompilerRoutes(
 
         return res.json({ success: true, data: finalPlan, modelUsed });
       } catch (aiErr: any) {
-        console.warn("[SmartCompiler /plan] Using deterministic fallback:", aiErr?.message || aiErr);
+        logServerError("smartCompiler.plan.aiFallback", aiErr);
         return res.json({ success: true, data: deterministicFallback, modelUsed: "deterministic-fallback" });
       }
     } catch (error: any) {
+      const errorId = logServerError("smartCompiler.plan", error);
       res.status(500).json({
         success: false,
-        error: error?.message || "تعذر إنشاء خطة التجميع.",
+        error: "تعذر إنشاء خطة التجميع حالياً. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
       });
     }
   });
@@ -377,19 +397,31 @@ export function registerSmartCompilerRoutes(
         return res.json({ success: true, data: directBlock, modelUsed: "verbatim-direct" });
       }
 
+      const resolvedTitle = sourceTitle || directive.sourceTitle;
       const fallbackBlock = deterministicExtractFromChunk(
         chunkMarkdown,
         directive,
-        sourceTitle || directive.sourceTitle,
+        resolvedTitle,
         chunkIndex,
         contextHeader
       );
 
+      // Full-content or verbatim-only requests without selective filtering return exact chunk verbatim (0 summarization/truncation risk)
+      const normInst = (instruction || "").trim();
+      const hasCustomRewrite = /(?:أعد\s*صياغ|لخّ?ص|اشرح|ترجم|حوّ?ل\s*إلى\s*جدول)/i.test(normInst);
+      if (directive.extractionMode === "full_content" && !hasCustomRewrite) {
+        return res.json({
+          success: true,
+          data: fallbackBlock,
+          modelUsed: "deterministic-verbatim",
+        });
+      }
+
       const modeInstructions: Record<string, string> = {
         questions_only:
-          "استخرج الأسئلة والتدريبات والاختبارات فقط (وإجاباتها المرفقة بها إن وُجدت في النص) مع الحفاظ الدقيق على عنوان كل درس/باب (##) فوق أسئلته وبالترتيب الأصلي في الكتاب. احذف الشرح النظري الخالص الذي لا يحتوي على أسئلة، ولا تختصر صيغة أي سؤال إطلاقاً.",
+          "استخرج الأسئلة والتدريبات والاختبارات فقط (بما في ذلك القطع القرائية والنحوية والأبيات الشعرية الممهدة لها، وإجاباتها المرفقة بها إن وُجدت في النص) مع الحفاظ الدقيق على عنوان كل درس/باب (##) فوق أسئلته وبالترتيب الأصلي في الكتاب. احذف الشرح النظري الخالص الذي لا يحتوي على أسئلة، ولا تختصر صيغة أي سؤال إطلاقاً.",
         exams_only:
-          "استخرج نماذج الامتحانات وبنود الأسئلة وترويسات السنوات والأدوار والأقسام (علمي/أدبي) كاملةً دون حذف أي فرع من السؤال.",
+          "استخرج نماذج الامتحانات وبنود الأسئلة والقطع والنصوص الشعرية وترويسات السنوات والأدوار والأقسام (علمي/أدبي) كاملةً دون حذف أي فرع من السؤال.",
         specific_sections: `استخرج فقط الأقسام والدروس المطابقة لهذه الأهداف: ${directive.targetUnits.join("، ") || directive.targetKeywords.join("، ") || "المحتوى المطلوب"}.`,
         answers_only: "استخرج نماذج الإجابات والحلول فقط مع رقم كل سؤال وإجابته.",
         full_content: "استخرج المحتوى المطابق بالكامل بأمانة تامة.",
@@ -406,7 +438,7 @@ export function registerSmartCompilerRoutes(
           : "جميع الدروس غير المستبعدة";
 
       const systemInstruction = `أنت أداة استخلاص نصي أمين (Verbatim Extractor) للتراث والمناهج والامتحانات العربية.
-المصدر الحالي: "${sourceTitle || directive.sourceTitle}"
+المصدر الحالي: "${resolvedTitle}"
 السياق الموضعي للجزء: "${contextHeader}"
 نمط الاستخلاص المطلوب (${directive.extractionMode}): ${modeInstructions[directive.extractionMode] || ""}
 ${includeInstruction}
@@ -414,12 +446,13 @@ ${excludeInstruction}
 السنوات المستهدفة إن وجدت: ${directive.targetYears.length > 0 ? directive.targetYears.join("، ") : "كل السنوات المتاحة"}
 
 قواعد الأمانة النصية الصارمة (مخالفتها مرفوضة):
-1. يُمنع منعاً باتاً تلخيص الأسئلة أو إعادة صياغتها أو تأليف أسئلة غير موجودة في النص المرفق.
-2. يُمنع منعاً باتاً تعديل أو اختصار أي آية قرآنية محصورة بين ﴿...﴾ أو أي حديث نبوي أو متن شرعي.
+1. يُمنع منعاً باتاً تلخيص الأسئلة أو إعادة صياغتها أو اختصارها أو تأليف أسئلة غير موجودة في النص المرفق.
+2. يُمنع منعاً باتاً تعديل أو اختصار أي آية قرآنية محصورة بين ﴿...﴾ أو أي حديث نبوي أو بيت شعر مفصول بـ *** أو قطعة نحوية.
 3. احتفظ بالعناوين والتسلسل الأصلي للدروس والأبواب والسنوات (## عنوان الدرس / ## امتحان ...) بصيغة Markdown واضحة قبل أسئلة كل درس، ولا تُدرج أي درس ورد في قائمة الاستبعاد.
-4. حافظ بدقة على جميع الوسوم والتنسيقات الدقيقة داخل النص مثل الكلمات المسطّر تحتها («<u>...</u>» خاصة في أسئلة الإعراب والضبط مثل «أعرب ما تحته خط»)، و«<mark>...</mark>» و«<sup>» و«<sub>» و«~~...~~» وفراغات الإكمال («___» أو «.....»).
-5. لا تحذف سؤالاً بحجة تشابهه مع سؤال آخر؛ أخرج كل ما يطابق الطلب داخل هذا الجزء كما ورد.
-6. إذا لم يحتوِ هذا الجزء على أي محتوى مطابق للطلب، أرجع hasMatch: false و extractedMarkdown فارغاً.`;
+4. حافظ بدقة على جميع الوسوم والتنسيقات الدقيقة داخل النص مثل الكلمات المسطّر تحتها («<u>...</u>» خاصة في أسئلة الإعراب والضبط مثل «أعرب ما تحته خط»)، و«<mark>...</mark>» و«<sup>» و«<sub>» وفراغات الإكمال («___» أو «.....»).
+5. لا تحذف سؤالاً بحجة تشابهه مع سؤال آخر؛ أخرج كل ما يطابق الطلب داخل هذا الجزء كما ورد حرفياً.
+6. إذا لم يحتوِ هذا الجزء على أي محتوى مطابق للطلب، أرجع hasMatch: false و extractedMarkdown فارغاً.
+${buildUnifiedCompilerExtractAdditions()}`;
 
       try {
         const ai = getGeminiClient();
@@ -427,8 +460,10 @@ ${excludeInstruction}
           ai,
           (model) => ({
             model,
-            contents: `تعليمات المستخدم العامة: "${instruction || ""}"\n\nنص الجزء المراد الاستخلاص الانتقائي منه:\n\n${chunkMarkdown.slice(0, 26000)}`,
+            contents: `تعليمات المستخدم العامة: "${instruction || ""}"\n\nنص الجزء المراد الاستخلاص الانتقائي منه:\n\n${chunkMarkdown.slice(0, 45000)}`,
             config: {
+              ...buildSafeThinkingConfig(model),
+              maxOutputTokens: 32768,
               systemInstruction,
               responseMimeType: "application/json",
               responseSchema: {
@@ -444,7 +479,7 @@ ${excludeInstruction}
               },
             },
           }),
-          35000
+          45000
         );
 
         const parsed = JSON.parse(text) as {
@@ -455,33 +490,42 @@ ${excludeInstruction}
           extractedMarkdown: string;
         };
 
-        const aiMd = (parsed.extractedMarkdown || "").trim();
-        // Safeguard: If AI returned suspiciously empty despite strong deterministic match, keep fallback
-        if (!parsed.hasMatch && fallbackBlock.itemsCount >= 2 && fallbackBlock.markdown.length > 200) {
-          return res.json({ success: true, data: fallbackBlock, modelUsed: "deterministic-guard" });
+        const guarded = applyCompilerVerbatimGuard({
+          parsed,
+          fallbackBlock,
+          directive,
+          sourceTitle: resolvedTitle,
+          chunkIndex,
+        });
+
+        if (guarded.block && typeof guarded.block.markdown === "string") {
+          guarded.block.markdown = sanitizeMarkdownOutput(guarded.block.markdown);
+        }
+        if (guarded.block?.lessonSegments) {
+          for (const seg of guarded.block.lessonSegments) {
+            if (typeof seg.markdown === "string") {
+              seg.markdown = sanitizeMarkdownOutput(seg.markdown);
+            }
+          }
         }
 
         return res.json({
           success: true,
-          data: {
-            sourceId: directive.sourceId,
-            sourceTitle: sourceTitle || directive.sourceTitle,
-            chunkIndex,
-            sectionLabel: parsed.sectionLabel || fallbackBlock.sectionLabel,
-            yearHint: parsed.yearHint || fallbackBlock.yearHint,
-            markdown: parsed.hasMatch ? aiMd : "",
-            itemsCount: parsed.hasMatch ? parsed.itemsCount || 1 : 0,
-          },
-          modelUsed,
+          data: guarded.block,
+          modelUsed: guarded.usedGuard
+            ? `deterministic-verbatim-guard:${guarded.reason || "protected"}`
+            : modelUsed,
         });
       } catch (aiErr: any) {
-        console.warn("[SmartCompiler /extract] Using deterministic fallback:", aiErr?.message || aiErr);
+        logServerError("smartCompiler.extract.aiFallback", aiErr);
         return res.json({ success: true, data: fallbackBlock, modelUsed: "deterministic-fallback" });
       }
     } catch (error: any) {
+      const errorId = logServerError("smartCompiler.extract", error);
       res.status(500).json({
         success: false,
-        error: error?.message || "تعذر استخلاص المقطع.",
+        error: "تعذر استخلاص المقطع المطلوب. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
       });
     }
   });
@@ -541,7 +585,10 @@ ${excludeInstruction}
               (model) => ({
                 model,
                 contents: `التعديل المطلوب على التجميعة: "${editRequest}"\n\nمحتوى القسم:\n${trimmed}`,
-                config: { systemInstruction },
+                config: {
+                  ...buildSafeThinkingConfig(model),
+                  systemInstruction,
+                },
               }),
               30000
             );
@@ -589,6 +636,7 @@ ${excludeInstruction}
             model,
             contents: `طلب التعديل من المستخدم:\n"${editRequest}"\n\nالمستند الحالي:\n${currentMarkdown}`,
             config: {
+              ...buildSafeThinkingConfig(model),
               systemInstruction,
               responseMimeType: "application/json",
               responseSchema: {
@@ -627,25 +675,29 @@ ${excludeInstruction}
         return res.json({
           success: true,
           data: {
-            updatedMarkdown: candidate,
+            updatedMarkdown: sanitizeMarkdownOutput(candidate),
             assistantReply: parsed.summaryReply || "تم تنفيذ التعديل المطلوب وتحديث المعاينة.",
             mode: modelUsed,
           },
         });
       } catch (aiErr: any) {
+        logServerError("smartCompiler.refine.aiFallback", aiErr);
         return res.json({
           success: true,
           data: {
             updatedMarkdown: currentMarkdown,
-            assistantReply: `تعذر تطبيق التعديل التلقائي حالياً (${aiErr?.message || "انقطاع مؤقت"}). يمكنك تعديل النص مباشرة من تبويب «تحرير يدوي سريع» أو طلب إعادة الترتيب/نقل الإجابات.`,
+            assistantReply:
+              "تعذر تطبيق التعديل التلقائي حالياً بسبب ضغط مؤقت. يمكنك تعديل النص مباشرة من تبويب «تحرير يدوي سريع» أو طلب إعادة الترتيب/نقل الإجابات.",
             mode: "unavailable-fallback",
           },
         });
       }
     } catch (error: any) {
+      const errorId = logServerError("smartCompiler.refine", error);
       res.status(500).json({
         success: false,
-        error: error?.message || "تعذر تطبيق التعديل.",
+        error: "تعذر تطبيق التعديل حالياً. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
       });
     }
   });
@@ -705,7 +757,10 @@ ${excludeInstruction}
               null,
               2
             ).slice(0, 26000)}`,
-            config: { systemInstruction },
+            config: {
+              ...buildSafeThinkingConfig(model),
+              systemInstruction,
+            },
           }),
           25000
         );
@@ -727,9 +782,11 @@ ${excludeInstruction}
         });
       }
     } catch (error: any) {
+      const errorId = logServerError("smartCompiler.ask", error);
       res.status(500).json({
         success: false,
-        error: error?.message || "تعذر تحليل المصادر.",
+        error: "تعذر تحليل المصادر حالياً. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
       });
     }
   });
@@ -869,9 +926,11 @@ ${excludeInstruction}
         },
       });
     } catch (error: any) {
+      const errorId = logServerError("smartCompiler.semanticSearch", error);
       res.status(500).json({
         success: false,
-        error: error?.message || "تعذر تنفيذ البحث الدلالي.",
+        error: "تعذر تنفيذ البحث الدلالي حالياً. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
       });
     }
   });

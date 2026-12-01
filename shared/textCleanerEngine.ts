@@ -673,26 +673,71 @@ export class TextCleanerEngine {
       return match;
     });
 
-    // 3. Tab-separated Table Row Structuring
-    // If text contains tab characters separating 2 or more columns, transform them into standard Markdown table rows
+    // 3. Tab-separated Table / Poetry Structuring
     if (cleaned.includes('\t')) {
       const lines = cleaned.split('\n');
       let tabRowsConverted = 0;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        if (line.includes('\t')) {
-          const cells = line.split('\t').map((c) => c.trim()).filter((c) => c.length > 0);
-          if (cells.length >= 2) {
-            lines[i] = `| ${cells.join(' | ')} |`;
+      const isPoetryTabPair = (c0: string, c1: string): boolean => {
+        const headerKw = /(?:المسألة|الحكم|الرأي|التعليل|الدليل|الكلمة|الإعراب|المصطلح|الجدول|الصفحة|البيان|النوع|العدد|المعنى|المضاد|الجمع|المفرد|السؤال|الإجابة|الفترة|الموضوع|المطلوب|التوضيح|المثال)\b/;
+        if (headerKw.test(`${c0} ${c1}`)) return false;
+        if (c0.trim().endsWith(':')) return false;
+        if (c0.trim().length < 8 || c1.trim().length < 8) return false;
+        const w0 = (c0.replace(/[\u064B-\u065F\u0670]/g, '').match(/[\u0621-\u064A]{2,}/g) || []).length;
+        const w1 = (c1.replace(/[\u064B-\u065F\u0670]/g, '').match(/[\u0621-\u064A]{2,}/g) || []).length;
+        return w0 >= 2 && w1 >= 2;
+      };
+
+      const parsedRows = lines.map((line) =>
+        line.includes('\t')
+          ? line.split('\t').map((c) => c.trim()).filter((c) => c.length > 0)
+          : null
+      );
+
+      // Process contiguous blocks of tab-separated lines
+      let i = 0;
+      while (i < lines.length) {
+        const row0 = parsedRows[i];
+        if (!row0 || row0.length < 2) {
+          i++;
+          continue;
+        }
+        let end = i;
+        while (end + 1 < lines.length && parsedRows[end + 1] && parsedRows[end + 1]!.length >= 2) {
+          end++;
+        }
+        const blockRows = parsedRows.slice(i, end + 1) as string[][];
+        const isExplicitDividerBlock = blockRows.every(
+          (cells) => cells.length === 3 && /^(?:\*\*\*|◈|❖|❀)$/.test(cells[1])
+        );
+        const isPure2ColPoetryBlock =
+          !isExplicitDividerBlock &&
+          blockRows.every((cells) => cells.length === 2 && isPoetryTabPair(cells[0], cells[1]));
+
+        if (isExplicitDividerBlock) {
+          for (let k = i; k <= end; k++) {
+            const cells = parsedRows[k]!;
+            lines[k] = `${cells[0]}   ${cells[1]}   ${cells[2]}`;
+          }
+        } else if (isPure2ColPoetryBlock) {
+          for (let k = i; k <= end; k++) {
+            const cells = parsedRows[k]!;
+            lines[k] = `${cells[0]}   ***   ${cells[1]}`;
+          }
+        } else {
+          for (let k = i; k <= end; k++) {
+            const cells = parsedRows[k]!;
+            lines[k] = `| ${cells.join(' | ')} |`;
             tabRowsConverted++;
           }
         }
+        i = end + 1;
       }
+
       if (tabRowsConverted > 0) {
-        cleaned = lines.join('\n');
         tableHeadersFixed += tabRowsConverted;
         totalReplacements += tabRowsConverted;
       }
+      cleaned = lines.join('\n');
     }
 
     const endTime = performance?.now ? performance.now() : Date.now();

@@ -21,6 +21,10 @@ import { StrictQAGatesEngine } from './strictQAGatesEngine';
 import { StructuralCleaner } from './structuralCleaner';
 import { runMicroscopicAudit, generateAutoHealedMarkdown } from './microscopicAuditEngine';
 import { TextCleanerEngine } from '../../shared/textCleanerEngine';
+import {
+  evaluateDocumentDigitalCoverage,
+  stripWatermarksAndNoise,
+} from '../../shared/pdfTriageCore';
 
 /**
  * Detects and preserves underline formatting markers from original PDFs/OCR/HTML
@@ -544,6 +548,8 @@ export async function convertDocumentFile(
   const shouldAttemptDirectFastBypass = optimizationMode === 'maximum_savings';
   // Guard against single-request Nginx 32M limit. Files > 20MB expand past 28MB in base64 JSON
   const isDirectExtractionSafeSize = workingPdfFile.size <= 20 * 1024 * 1024;
+  const hybridDigitalPages = new Map<number, string>();
+  let hybridScannedPages: number[] | null = null;
 
   if (!isImage && shouldAttemptDirectFastBypass && isDirectExtractionSafeSize) {
     onProgress?.({
@@ -586,41 +592,55 @@ export async function convertDocumentFile(
     }
 
     if (directJson?.success && directJson?.data?.markdown) {
-      // A scanned book can carry a stray text layer on ONE page while the rest is
-      // pure images. The endpoint's own gate is measured over the whole extracted
-      // text, so such a document reports success, and its reported page count is the
-      // real total — which meant a 500-page scanned book could come back as a
-      // "successful" conversion holding a single page of text advertised as 500
-      // pages. Cross-check the pages actually recovered against the pages claimed
-      // before accepting the result.
-      const recoveredPages = countRecoveredPages(directJson.data.markdown);
-      const reportedPages = directJson.data.totalPages || recoveredPages;
+      const reportedPages =
+        directJson.data.totalPages || countRecoveredPages(directJson.data.markdown) || 1;
+      const serverDigitalMap = directJson.data.digitalPagesByNumber as
+        | Record<string, string>
+        | undefined;
+      const serverScannedList = Array.isArray(directJson.data.scannedPageNumbers)
+        ? (directJson.data.scannedPageNumbers as number[])
+        : null;
 
-      // Scanned books or photo-to-pdf scans often contain a watermark on every page
-      // (e.g., "Created with Photo-to-PDF One Click Converter. Download here: https://firehawk.ai/phototopdf")
-      // or stray minimal header text while the actual content of the book is scanned images.
-      // Filter out watermarks and check if substantive content per page is too sparse.
-      const watermarkRegex = /(?:Created with Photo-to-PDF[^\n]*|https?:\/\/(?:www\.)?firehawk\.ai[^\s]*|Scanned (?:with|by)|CamScanner|Adobe Scan|iScanner|TapScanner|ClearScanner|WPS Office|vFlat)[^\n]*/gi;
-      const strippedMarkdown = directJson.data.markdown.replace(watermarkRegex, '');
-      const substantiveChars = strippedMarkdown.replace(/---PAGE_BREAK---|\s+/g, '').length;
-      const avgCharsPerPage = reportedPages > 0 ? substantiveChars / reportedPages : substantiveChars;
-
-      // A genuine digital text layer has substantial readable character content.
-      // Pure scans with watermarks only yield a few stray watermark tokens (stripped above), resulting in near 0 substantive chars.
-      // Textbooks (like Giants, El Moasser, curricula) have units, exercises, vocab tables, and diagrams, so average chars per page
-      // can vary from 25 to 1500 chars. If total substantive characters are substantial (>= 150 chars or >= 15 chars/page with at least 1 page),
-      // it is genuinely a readable digital document and must be preserved instantly (0 quota, 100% accuracy, under 3 seconds)!
-      const hasMeaningfulDigitalContent = (reportedPages === 1 && substantiveChars >= 35) || (reportedPages > 1 && (substantiveChars >= 150 || avgCharsPerPage >= 15));
-      const isPureScanWithoutText = recoveredPages === 0 || !hasMeaningfulDigitalContent;
-
-      if (isPureScanWithoutText) {
-        // Not a real digital text-layer document: fall through to the AI pipeline, which is what
-        // this file actually is.
-        console.warn(
-          `[Converter] Direct extraction text is empty or pure scanned images (${substantiveChars} chars across ${reportedPages} pages). Escalating to AI OCR recognition.`
-        );
+      let acceptPureDirect = false;
+      if (typeof directJson.data.isFullyDigital === 'boolean') {
+        acceptPureDirect =
+          directJson.data.isFullyDigital &&
+          (!serverScannedList || serverScannedList.length === 0);
       } else {
-      let finalMarkdown = markAsDirectlyExtracted(directJson.data.markdown);
+        const splitSegments = directJson.data.markdown.split(/---PAGE_BREAK---/);
+        const coverage = evaluateDocumentDigitalCoverage(splitSegments);
+        const recoveredPages = countRecoveredPages(directJson.data.markdown);
+        acceptPureDirect =
+          coverage.isFullyDigital &&
+          recoveredPages >= reportedPages * 0.85 &&
+          coverage.cleanPageNumbers.length >= Math.max(1, Math.ceil(reportedPages * 0.85));
+      }
+
+      if (!acceptPureDirect) {
+        if (
+          serverDigitalMap &&
+          serverScannedList &&
+          serverScannedList.length > 0 &&
+          Object.keys(serverDigitalMap).length > 0 &&
+          !resumeState
+        ) {
+          for (const [pgKey, mdVal] of Object.entries(serverDigitalMap)) {
+            const pgNum = Number(pgKey);
+            if (Number.isFinite(pgNum) && pgNum >= 1 && typeof mdVal === 'string' && mdVal.trim()) {
+              hybridDigitalPages.set(pgNum, preserveUnderlineFormattingMarkers(mdVal.trim()));
+            }
+          }
+          hybridScannedPages = serverScannedList.filter((n) => Number.isFinite(n) && n >= 1);
+          console.info(
+            `[Converter] Hybrid PDF detected: ${hybridDigitalPages.size} digital pages preserved, escalating ${hybridScannedPages.length} scanned pages to Vision OCR.`
+          );
+        } else {
+          console.warn(
+            `[Converter] Direct extraction insufficient or watermark/scan-heavy across ${reportedPages} pages. Escalating to full AI OCR recognition.`
+          );
+        }
+      } else {
+        let finalMarkdown = markAsDirectlyExtracted(directJson.data.markdown);
       const detectedPages = directJson.data.totalPages || 1;
 
       const isDocEnglish = !isRightToLeftText(finalMarkdown);
@@ -738,6 +758,7 @@ export async function convertDocumentFile(
 
   const markdownPieces: string[] = resumeState?.markdownPieces ? [...resumeState.markdownPieces] : [];
   const plainTextPieces: string[] = resumeState?.plainTextPieces ? [...resumeState.plainTextPieces] : [];
+  const hybridOcrSegments: Array<{ startPage: number; endPage: number; markdown: string }> = [];
   let detectedLang = resumeState?.detectedLang || 'Arabic';
   let docTextDirection: 'rtl' | 'ltr' = resumeState?.docTextDirection || 'rtl';
   let docTitle = resumeState?.docTitle || file.name.replace(/\.[^/.]+$/, '');
@@ -747,15 +768,58 @@ export async function convertDocumentFile(
   let hasHandwriting = resumeState?.hasHandwriting || false;
 
   const startChunkIndex = resumeState?.completedChunks || 0;
+  const usingHybridMerge =
+    !isImage &&
+    !resumeState &&
+    hybridDigitalPages.size > 0 &&
+    Array.isArray(hybridScannedPages) &&
+    hybridScannedPages.length > 0;
+
+  const prefilledHybridDigitalMap = new Map<number, string>();
+  const hybridTasks: DynamicChunkTask[] = [];
+  if (usingHybridMerge && hybridScannedPages) {
+    for (const [pgNum, mdVal] of hybridDigitalPages.entries()) {
+      if (pgNum >= effectiveStartPage && pgNum <= effectiveEndPage && mdVal.trim()) {
+        prefilledHybridDigitalMap.set(pgNum, mdVal);
+      }
+    }
+    const scannedSet = new Set<number>(
+      hybridScannedPages.filter(
+        (n) => Number.isFinite(n) && n >= effectiveStartPage && n <= effectiveEndPage
+      )
+    );
+    const scannedSorted = Array.from(scannedSet).sort((a, b) => a - b);
+    let runStart: number | null = null;
+    let runEnd: number | null = null;
+    for (const pg of scannedSorted) {
+      if (runStart === null || runEnd === null) {
+        runStart = pg;
+        runEnd = pg;
+      } else if (pg === runEnd + 1 && runEnd - runStart + 1 < recommendedPagesPerChunk) {
+        runEnd = pg;
+      } else {
+        hybridTasks.push({ startPage: runStart, endPage: runEnd });
+        runStart = pg;
+        runEnd = pg;
+      }
+    }
+    if (runStart !== null && runEnd !== null) {
+      hybridTasks.push({ startPage: runStart, endPage: runEnd });
+    }
+  }
 
   try {
     // Dynamic Task Queue supporting automatic bisection on 413 / Gateway Timeout errors
     const tasks: DynamicChunkTask[] = [];
-    for (let c = startChunkIndex; c < chunksCount; c++) {
-      tasks.push({
-        startPage: chunkDescriptors[c].startPage,
-        endPage: chunkDescriptors[c].endPage,
-      });
+    if (usingHybridMerge) {
+      tasks.push(...hybridTasks);
+    } else {
+      for (let c = startChunkIndex; c < chunksCount; c++) {
+        tasks.push({
+          startPage: chunkDescriptors[c].startPage,
+          endPage: chunkDescriptors[c].endPage,
+        });
+      }
     }
 
     let completedTasksCount = startChunkIndex;
@@ -1143,10 +1207,15 @@ export async function convertDocumentFile(
             const directData = directCheck.ok ? directCheck.data : null;
             if (directData?.success && directData?.data?.markdown) {
               const allDirectPages = directData.data.markdown.split(/---PAGE_BREAK---/);
-              // Slice remaining pages from currentTask.startPage - 1 onwards
-              const remainingPages = allDirectPages.slice(Math.max(0, currentTask.startPage - 1));
-              if (remainingPages.length > 0) {
-                markdownPieces.push(preserveUnderlineFormattingMarkers(remainingPages.join('\n\n---PAGE_BREAK---\n\n').trim()));
+              const sliceStart = Math.max(0, currentTask.startPage - 1);
+              const sliceEnd = effectiveEndPage ? Math.min(allDirectPages.length, effectiveEndPage) : allDirectPages.length;
+              const remainingPages = allDirectPages.slice(sliceStart, sliceEnd);
+              const remainingJoined = remainingPages.join('\n\n---PAGE_BREAK---\n\n').trim();
+              const rescueSubstantiveChars = stripWatermarksAndNoise(remainingJoined)
+                .replace(/\s+/g, '')
+                .length;
+              if (remainingPages.length > 0 && rescueSubstantiveChars >= Math.max(45, remainingPages.length * 30)) {
+                markdownPieces.push(preserveUnderlineFormattingMarkers(remainingJoined));
                 plainTextPieces.push(remainingPages.join('\n\n').trim());
                 // Successfully rescued without stalling! Break out of tasks loop to run pipeline verification
                 break;
@@ -1184,6 +1253,28 @@ export async function convertDocumentFile(
       }
 
       const chunkData = data.data;
+      const rawChunkSubstantiveLen = (chunkData?.markdown || '')
+        .replace(/---PAGE_BREAK---|\s+/g, '')
+        .length;
+      if (pagesInTask > 1 && rawChunkSubstantiveLen < pagesInTask * 35) {
+        const { leftTask, rightTask } = splitAndInsertChunkTask(tasks, taskIdx, currentTask);
+        onProgress?.({
+          currentChunk: taskIdx + 1,
+          totalChunks: tasks.length,
+          startPage: currentTask.startPage,
+          endPage: currentTask.endPage,
+          totalPages,
+          percentage: currentPercentage,
+          phase: 'converting',
+          activeStage: 'extraction',
+          statusMessage: `انخفاض كثافة النص المستخرج للصفحات (${currentTask.startPage}-${currentTask.endPage}). جاري الانشطار التلقائي إلى (${leftTask.startPage}-${leftTask.endPage}) و (${rightTask.startPage}-${rightTask.endPage}) لضمان عدم فقدان أي سطر...`,
+          processedChunksCount: completedTasksCount,
+          partialMarkdown: markdownPieces.join('\n\n---PAGE_BREAK---\n\n'),
+        });
+        chunkBase64 = '';
+        continue;
+      }
+
       if (chunkData.markdown) {
         // Compress runaway dots and strip HTML artifacts
         const sanitizedChunkMd = chunkData.markdown
@@ -1198,7 +1289,15 @@ export async function convertDocumentFile(
           // <img …>, <iframe …> and <input …> were matched and deleted outright,
           // silently discarding embedded images from the document.
           .replace(/<\/?(span|div|p|b|strong|em|i)(?=[\s/>])[^>]*>/gi, '');
-        markdownPieces.push(preserveUnderlineFormattingMarkers(TextProcessor.process(sanitizedChunkMd)).trim());
+        const cleanChunkMd = preserveUnderlineFormattingMarkers(TextProcessor.process(sanitizedChunkMd)).trim();
+        markdownPieces.push(cleanChunkMd);
+        if (prefilledHybridDigitalMap.size > 0) {
+          hybridOcrSegments.push({
+            startPage: currentTask.startPage,
+            endPage: currentTask.endPage,
+            markdown: cleanChunkMd,
+          });
+        }
       }
       if (chunkData.plainText) {
         const sanitizedChunkTxt = chunkData.plainText
@@ -1245,9 +1344,28 @@ export async function convertDocumentFile(
     planner.dispose();
   }
 
-  const rawMergedMarkdown = markdownPieces
-    .join('\n\n---PAGE_BREAK---\n\n')
-    .replace(/(?:\n\s*---PAGE_BREAK---\s*){2,}/g, '\n\n---PAGE_BREAK---\n\n');
+  let rawMergedMarkdown = '';
+  if (prefilledHybridDigitalMap.size > 0) {
+    const combinedByStartPage: Array<{ order: number; content: string }> = [];
+    for (const [pgNum, mdVal] of prefilledHybridDigitalMap.entries()) {
+      combinedByStartPage.push({ order: pgNum, content: mdVal });
+    }
+    for (const seg of hybridOcrSegments) {
+      if (seg.markdown.trim()) {
+        combinedByStartPage.push({ order: seg.startPage, content: seg.markdown });
+      }
+    }
+    combinedByStartPage.sort((a, b) => a.order - b.order);
+    rawMergedMarkdown = combinedByStartPage
+      .map((item) => item.content.trim())
+      .filter(Boolean)
+      .join('\n\n---PAGE_BREAK---\n\n')
+      .replace(/(?:\n\s*---PAGE_BREAK---\s*){2,}/g, '\n\n---PAGE_BREAK---\n\n');
+  } else {
+    rawMergedMarkdown = markdownPieces
+      .join('\n\n---PAGE_BREAK---\n\n')
+      .replace(/(?:\n\s*---PAGE_BREAK---\s*){2,}/g, '\n\n---PAGE_BREAK---\n\n');
+  }
   const isDocEnglish = !isRightToLeftText(rawMergedMarkdown);
 
   emitProgress({

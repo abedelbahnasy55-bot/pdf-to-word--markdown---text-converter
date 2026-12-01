@@ -217,6 +217,60 @@ export async function markHistoryDownloaded(id: string): Promise<void> {
   }
 }
 
+export async function updateHistoryItem(
+  id: string,
+  updatedResult: ConversionResult
+): Promise<SavedConversion | null> {
+  let savedRecord: SavedConversion | null = null;
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        if (getReq.result) {
+          const existing = getReq.result as SavedConversion;
+          savedRecord = {
+            ...existing,
+            title: updatedResult.title || existing.title,
+            totalPages: updatedResult.totalPages || existing.totalPages,
+            result: updatedResult,
+          };
+          store.put(savedRecord);
+        }
+      };
+    });
+  } catch (err) {
+    console.warn('IndexedDB updateHistoryItem failed, updating localStorage fallback', err);
+  }
+
+  try {
+    const list = getLocalStorageHistory();
+    let changed = false;
+    const nextList = list.map((item) => {
+      if (item.id !== id) return item;
+      changed = true;
+      const next: SavedConversion = {
+        ...item,
+        title: updatedResult.title || item.title,
+        totalPages: updatedResult.totalPages || item.totalPages,
+        result: updatedResult,
+      };
+      if (!savedRecord) savedRecord = next;
+      return next;
+    });
+    if (changed) {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(nextList));
+    }
+  } catch {}
+
+  return savedRecord;
+}
+
 export function getLastActiveId(): string | null {
   try {
     return localStorage.getItem(LAST_ACTIVE_KEY);

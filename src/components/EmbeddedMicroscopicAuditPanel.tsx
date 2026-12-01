@@ -28,7 +28,10 @@ import {
 import { TextProcessor } from '../../shared/textProcessor';
 import { StrictQAGatesEngine } from '../utils/strictQAGatesEngine';
 import { toStandardArabic } from '../../shared/arabicText';
-import { polishBilingualBoundariesCore } from '../../shared/arabicPipelineCore';
+import {
+  polishBilingualBoundariesCore,
+  markdownToPlainTextCore,
+} from '../../shared/arabicPipelineCore';
 import { CustomSelect } from './ui';
 
 interface EmbeddedMicroscopicAuditPanelProps {
@@ -47,20 +50,7 @@ function tokenizeWords(text: string): string[] {
 }
 
 function stripMarkdownToPlain(md: string): string {
-  return md
-    .replace(/^---\s*$/gm, '\n------------------------\n')
-    .replace(/\\text\{([^\}]+)\}/g, '$1')
-    .replace(/^#+\s+/gm, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/~~([^~]+)~~/g, '$1')
-    .replace(/(?<!_)_([^_\n]+)_(?!_)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/<\/?(?:mark|u|ins|s|sup|sub)(?:\s[^>]*)?>/gi, '')
-    .replace(/\$\$?([^\$]+)\$\$?/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/^\s*[-*+]\s+/gm, '• ')
-    .trim();
+  return markdownToPlainTextCore(md);
 }
 
 type CleanerCategory = 'table_header' | 'margin_noise' | 'fiqh_typo' | 'spelling' | 'custom';
@@ -714,7 +704,7 @@ export const EmbeddedMicroscopicAuditPanel: React.FC<EmbeddedMicroscopicAuditPan
                               <span className="font-bold text-slate-900 dark:text-slate-100">
                                 {rule.patternStr}
                               </span>
-                              <span className="text-slate-400">➔</span>
+                              <span className="text-slate-400" aria-hidden="true">←</span>
                               <span className="font-bold text-emerald-700 dark:text-emerald-400">
                                 {rule.replacement || '(إزالة)'}
                               </span>

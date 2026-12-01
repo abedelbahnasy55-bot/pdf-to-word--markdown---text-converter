@@ -21,8 +21,13 @@ import {
 import type { ConversionResult } from '../types';
 import type { BatchFileItem, BatchFilterTab } from '../model/batch';
 import type { BatchEtaInfo } from '../utils/etaCalculator';
+import {
+  estimateFileConversionProfile,
+  formatDurationCompactArabic,
+} from '../utils/etaCalculator';
 import { formatBytes } from '../utils/historyStorage';
 import { formatRelativeTime } from '../utils/timeFormatter';
+import { BatchQueueProgressVisual } from './BatchQueueProgressVisual';
 
 interface BatchQueuePanelProps {
   batchQueue: BatchFileItem[];
@@ -244,55 +249,16 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
         </div>
       )}
 
-      {/* Overall Batch Progress Bar & Estimated Remaining Time */}
-      {isBatchRunning && batchEta && (
-        <div className="p-4 sm:p-5 rounded-xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 space-y-3 animate-fadeIn">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">شريط التقدم الإجمالي:</span>
-                  <span className="text-blue-700 dark:text-blue-400 font-black text-sm tabular-nums">{batchEta.overallPercentage}%</span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium tabular-nums">
-                  أُنجز {batchEta.completedFiles} من أصل {batchEta.totalFiles} ملفات ({formatBytes(batchEta.processedBytes)} من {formatBytes(batchEta.totalBytes)})
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 bg-white dark:bg-[#141720] py-2 px-3.5 rounded-lg border border-blue-200/80 dark:border-[#232938] self-start sm:self-auto">
-              <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <div className="text-right">
-                <div className="flex items-center gap-1.5 text-xs">
-                  <span className="font-bold text-slate-600 dark:text-slate-400">الوقت المتوقع المتبقي:</span>
-                  <span className="font-black text-blue-900 dark:text-blue-300 bg-blue-100/80 dark:bg-blue-500/20 px-2 py-0.5 rounded font-mono text-xs tabular-nums">
-                    {batchEta.formattedEta}
-                  </span>
-                </div>
-                <span className="text-[10px] text-slate-400 dark:text-slate-500 block font-medium mt-0.5 tabular-nums">
-                  بناءً على ({batchEta.remainingFiles} ملفات متبقية • {formatBytes(batchEta.remainingBytes)})
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div dir="rtl" className="w-full bg-slate-200 dark:bg-[#232938] rounded-full h-2 overflow-hidden flex">
-              <div
-                className="bg-blue-600 dark:bg-blue-400 h-full rounded-full transition-all duration-300"
-                style={{ width: `${Math.max(4, batchEta.overallPercentage)}%` }}
-              />
-            </div>
-
-            <div className="flex justify-between items-center text-[10px] text-slate-500 dark:text-slate-400 font-mono px-0.5 tabular-nums">
-              <span>سرعة المعالجة: <strong className="text-slate-700 dark:text-slate-200">{batchEta.speedFormatted}</strong></span>
-              <span>الحجم المتبقي: <strong className="text-slate-700 dark:text-slate-200">{formatBytes(batchEta.remainingBytes)}</strong></span>
-            </div>
-          </div>
-        </div>
+      {/* Recharts Visual Progress Ring, Converted vs. Remaining Bar Chart & Completion Time Estimate */}
+      {batchTotalCount > 0 && (
+        <BatchQueueProgressVisual
+          batchQueue={batchQueue}
+          batchEta={batchEta}
+          isBatchRunning={isBatchRunning}
+          isBatchFinished={isBatchFinished}
+          batchFilterTab={batchFilterTab}
+          onChangeFilterTab={onChangeFilterTab}
+        />
       )}
 
       {/* Scenario 1: Download Completed So Far */}
@@ -677,15 +643,39 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                     <span>•</span>
                     {item.status === 'done' && (
                       <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                        اكتمل ({item.result?.totalPages || 1} صفحة)
+                        اكتمل ({item.result?.totalPages || 1} صفحة
+                        {item.result?.conversionDurationMs && item.result.conversionDurationMs > 0
+                          ? ` · ${formatDurationCompactArabic(item.result.conversionDurationMs / 1000)}`
+                          : ''}
+                        )
                       </span>
                     )}
                     {item.status === 'processing' && (
                       <span className="text-blue-700 dark:text-blue-400 font-bold">
                         جاري التحويل... {item.progress ? `(${item.progress}%)` : ''}
+                        {' · '}
+                        المتوقع:{' '}
+                        {estimateFileConversionProfile({
+                          name: item.name,
+                          size: item.size,
+                          type: item.file?.type,
+                          pageRange: item.options?.pageRange,
+                        }).formattedEstimate}
                       </span>
                     )}
-                    {item.status === 'pending' && <span className="text-slate-400 dark:text-slate-500">في الانتظار (في الطابور)</span>}
+                    {item.status === 'pending' && (
+                      <span className="text-slate-500 dark:text-slate-400">
+                        في الانتظار · المتوقع:{' '}
+                        <strong className="text-slate-700 dark:text-slate-300">
+                          {estimateFileConversionProfile({
+                            name: item.name,
+                            size: item.size,
+                            type: item.file?.type,
+                            pageRange: item.options?.pageRange,
+                          }).formattedEstimate}
+                        </strong>
+                      </span>
+                    )}
                     {item.status === 'error' && (
                       <span className="text-red-600 dark:text-red-400 font-semibold">{item.error || 'تعذر التحويل'}</span>
                     )}
@@ -737,10 +727,10 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                       type="button"
                       onClick={() => onDownloadSingleDocx(item.result!, item.name, item.id)}
                       className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
-                      title="تنزيل ملف Word منفصل"
+                      title="تنزيل ملف وورد منفصل"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>تنزيل Word</span>
+                      <span>تنزيل وورد</span>
                     </button>
                     <button
                       type="button"

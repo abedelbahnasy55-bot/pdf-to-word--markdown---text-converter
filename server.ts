@@ -5,11 +5,20 @@ import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { TextProcessor } from "./shared/textProcessor.js";
 import { toStandardArabic } from "./shared/arabicText.js";
-import { polishBilingualBoundariesCore } from "./shared/arabicPipelineCore.js";
+import {
+  polishBilingualBoundariesCore,
+  explodeMultipleChoicesCore,
+  normalizeExamPoetryAndAyahFormattingCore,
+  normalizeBracketsAndPunctuationCore,
+} from "./shared/arabicPipelineCore.js";
+import { buildUnifiedTranscriptionSystemPrompt, buildUnifiedTranscriptionUserPrompt } from "./shared/transcriptionPrompt.js";
 import { registerSmartCompilerRoutes } from "./server/smartCompilerRoutes.js";
 import { registerBackgroundJobRoutes } from "./server/backgroundJobManager.js";
 import { registerTeamAuth } from "./server/teamAuth.js";
+import { AdminAuthManager } from "./server/adminAuth.js";
 import { registerGovernanceRoutes } from "./server/governanceManager.js";
+import { createRateLimiter } from "./server/middleware/rateLimiter.js";
+import { logServerError, sanitizeMarkdownOutput } from "./server/utils/errorLogger.js";
 import {
   sharedModelPool,
   registerModelPoolRoutes,
@@ -41,12 +50,15 @@ import {
 import { registerInfoAndCliRoutes } from "./server/controllers/infoAndCliRoutes.js";
 import { registerDirectExtractRoutes } from "./server/controllers/directExtractRoutes.js";
 import { registerExportRoutes } from "./server/controllers/exportRoutes.js";
+import { registerDocxNumberingRoutes } from "./server/controllers/docxNumberingRoutes.js";
+import { registerSmartCorrectionRoutes } from "./server/controllers/smartCorrectionRoutes.js";
 
 const PROJECT_ROOT = resolveProjectRoot();
 
 dotenv.config();
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = resolveServerPort();
 const HOST = resolveServerHost();
 
@@ -60,11 +72,37 @@ app.use(express.urlencoded({ extended: true, limit: "250mb" }));
 // Unified Express body-parser error-handling middleware (prevents raw HTML 413 / 400 errors)
 app.use(payloadAndSyntaxErrorHandler);
 
+// Sliding-window rate limiters for auth and compute-intensive routes
+const authRateLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 20,
+  keyPrefix: "auth",
+  messageArabic: "تم تجاوز الحد المسموح لمحاولات الدخول مؤقتاً. يرجى الانتظار قليلاً.",
+});
+const computeRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 90,
+  keyPrefix: "compute",
+  messageArabic: "عدد طلبات التحويل مرتفع جداً في الدقيقة الحالية. يرجى الانتظار ثوانٍ قليلة.",
+});
+app.use("/api/auth/verify", authRateLimiter);
+app.use("/api/admin/auth/login", authRateLimiter);
+app.use("/api/admin/auth/setup", authRateLimiter);
+app.use("/api/convert-pdf", computeRateLimiter);
+app.use("/api/extract-direct-pdf", computeRateLimiter);
+app.use("/api/export-docx", computeRateLimiter);
+app.use("/api/docx/numbering", computeRateLimiter);
+app.use("/api/compiler", computeRateLimiter);
+
+// Dedicated Admin Auth Manager (scrypt-hashed password + HMAC-SHA256 admin session)
+const adminAuth = new AdminAuthManager(path.join(PROJECT_ROOT, ".jobs"));
+adminAuth.registerRoutes(app);
+
 // Team Passcode Auth Gate & Public Share Config (registered before protected routes)
-registerTeamAuth(app, PROJECT_ROOT);
+registerTeamAuth(app, PROJECT_ROOT, adminAuth);
 
 // Platform Governance, User Tracking, Access Controls & Telemetry API (/api/client/*, /api/admin/*)
-const governanceManager = registerGovernanceRoutes(app, PROJECT_ROOT);
+const governanceManager = registerGovernanceRoutes(app, PROJECT_ROOT, adminAuth);
 
 // Health, ping, API documentation, links guide, and CLI/MCP bundle download endpoints
 registerInfoAndCliRoutes(app, PROJECT_ROOT);
@@ -132,75 +170,7 @@ app.post("/api/convert-pdf", async (req, res) => {
     // clients do not break.
     void options?.mathPrecision;
 
-    const systemPrompt = `You are a master document transcription, OCR, and typesetting specialist for all languages and fields (English books, scientific & mathematical publications, STEM, literature, as well as classical and modern Arabic books, Islamic texts, Azhar curricula, and exam papers).
-Your mission is to transcribe the attached document into pristine, professional, high-fidelity Markdown with 100% VERBATIM accuracy, strictly respecting the source language, orientation, and layout.
-
-### Strict Core Guidelines (دستور النسخ الحرفي المطلق وتجريم أي تصرف أو تحريف):
-
-1. **Zero Omission & Verbatim Guarantee (حظر الحذف أو التلخيص أو الاقتطاع)**:
-   - Transcribe EVERY SINGLE WORD, sentence, line, footnote, header, table, exercise, question, and answer.
-   - NEVER summarize, paraphrase, rewrite, shorten, or skip any content under any circumstances!
-   - Preserve exact words and sentence meaning without guessing or semantic drift.
-
-2. **Multi-Column & Side-Column Full Extraction (دقة الصفحات متعددة الأعمدة والحواشي)**:
-   - For multi-column pages (two columns, or main text + margin commentary): transcribe each column completely in proper reading order (Right-to-Left for Arabic: right column first in full, then left column in full).
-   - NEVER drop or skip one of the columns!
-
-3. **Holy Quranic Verses in Authentic Uthmani Script (الآيات القرآنية بالرسم العثماني المعتمد)**:
-   - Every single Quranic verse, partial ayah, or phrase (whether standalone, after قال تعالى or قوله تعالى, or quoted) MUST be transcribed in 100% authentic Uthmani script with full diacritical marks (تَشْكِيل كَامِل) and strictly wrapped between ornamental brackets: ﴿...﴾.
-   - Example: قال تعالى: ﴿عَمَّ يَتَسَاءَلُونَ﴾.
-
-4. **Arabic Diacritics & Vocalization (التشكيل الدقيق وضبط الكلمات)**:
-   - Carefully preserve all Arabic vocalization and diacritical marks (حركات، شدة، تنوين، سكون) exactly as printed in the original document.
-
-5. **Tables, Grids & Vocabulary Matrices (دقة الجداول والمصفوفات)**:
-   - Transcribe all tables, comparison grids, exam questions/answers, and vocabulary matrices into standard Markdown tables:
-     | العمود الأول | العمود الثاني | العمود الثالث |
-     | :--- | :--- | :--- |
-     | محتوى الخلية | محتوى الخلية | محتوى الخلية |
-   - NEVER collapse multi-column tabular data into jumbled single lines of text.
-   - STRICT RULE ON TABLE HEADERS: NEVER use the Arabic letter 'ا' as a column separator in table headers or curriculum plans (e.g. NEVER output "خطة القسم الأدبياالفترة الزمنيةاالموضوعات" or "الفهرساالموضوعارقم الصفحة" or "الرأياالحكماالتعليل"). EVERY table column MUST be separated by standard Markdown pipe characters (|) with spaces, e.g.:
-     | خطة القسم الأدبي | الفترة الزمنية | الموضوعات |
-     | الفهرس | الموضوع | رقم الصفحة |
-     | الفقه الحنفي | نوع الدليل | التوضيح |
-     | الرأي | الحكم | التعليل |
-   - STRICT RULE ON FOOTNOTE & NOISE CLEANUP: NEVER output scanner artifact footnote noise or broken margin identifiers (such as the word "شمخ" or stray superscript symbols "^(١)").
-
-6. **Cover Page Full Integrity (سلامة صفحة الغلاف)**:
-   - When transcribing a title or cover page, capture every title, subtitle, author, department, and publisher without omissions.
-
-7. **Footnotes Preservation & Separation (الهوامش والحواشي السفلية)**:
-   - Separate footnotes from the body text and place them at the bottom of the page in standard Markdown footnote format:
-     ---
-     **Footnotes / الهوامش:**
-     [^1]: Note content...
-
-8. **Strict Page Parity Marker (تطابق الصفحات 1:1)**:
-   - Insert an isolated line containing strictly "---PAGE_BREAK---" at the end of every original PDF page to ensure 1:1 page correspondence in Word and export formats.
-
-9. **Numbering & Question Sequences (أرقام الأسئلة والتمارين)**:
-   - Preserve the exact literal numbering: (1. , ١. , (1) , (١) , أ- , ب- , س١:). Do NOT renumber or drop question numbers.
-
-10. **Underlined Text, Subtle Inline Marks, Fill-in-Blanks & Poetry Couplets (النصوص التي تحتها خط والتنسيقات الدقيقة)**:
-    - **UNDERLINED TEXT (الخطوط السفلية — حرج جداً لأسئلة الإعراب والنحو)**: Whenever ANY word, phrase, or sentence in the original document is underlined (especially target words under *"أعرب ما تحته خط"* or *"اضبط ما تحته خط"* or *"تخير الإعراب الصحيح لما تحته خط"* in reading/grammar passages, as well as underlined headings or emphasized phrases inside paragraphs or tables), you MUST strictly wrap ONLY the underlined word/phrase in <u>...</u> tags! Never ignore or lose underlines! Example: "إن <u>العلم</u> <u>نورٌ</u> يهدي <u>الطلابَ</u>. — أعرب ما تحته خط."
-    - **STRIKETHROUGH & SUPER/SUBSCRIPT**: Wrap struck-through text in ~~...~~, superscripts in <sup>...</sup>, and subscripts in <sub>...</sub>.
-    - **FILL-IN-THE-BLANK LINES (فراغات الإجابة)**: Preserve exam answer blanks as ___ or ..... (never collapse or drop the blank space in "أكمل مكان النقط: _____").
-    - **ARABIC POETRY COUPLETS (الأبيات الشعرية ذات الشطرين)**: Preserve both hemistichs separated clearly on the line using three asterisks spaced out ("صدر البيت   ***   عجز البيت"), never merging them without separation or dropping either half.
-
-11. **Sanitization**:
-    - Strip scanner/app watermarks (e.g. "CamScanner", "Created with Photo-to-PDF", "Adobe Scan").
-    - Ban runaway dot chains (compress "......" to ".....").
-
-OUTPUT DIRECTLY AS PRISTINE MARKDOWN ONLY (Do not wrap in JSON).`;
-
-    let userPrompt = `Transcribe this document "${filename || 'document.pdf'}" into pristine, 100% VERBATIM Markdown matching its exact source layout and language:
-- ABSOLUTE ZERO OMISSIONS: Transcribe every word, every column, and every footnote without summarizing or skipping anything.
-- CRITICAL VISUAL FORMATTING: Carefully inspect the page image/PDF for ANY underlined words or phrases (especially in Arabic grammar passages with "أعرب ما تحته خط" / "اضبط ما تحته خط") and wrap every underlined word/phrase strictly in <u>...</u> tags. Also preserve ~~strikethrough~~, <sup>superscript</sup>, <sub>subscript</sub>, and answer blanks (___ / .....).
-- Preserve all tables and grids using valid Markdown table format (| Column 1 | Column 2 |).
-- Preserve all Arabic diacritics (تَشْكِيل) and render every Quranic verse in authentic Uthmani script with full harakat strictly inside ﴿...﴾.
-- For multi-column pages: transcribe all columns completely in reading order.
-- Include a separate "---PAGE_BREAK---" line at the end of each original page.
-- Strip any scanner watermarks.`;
+    const systemPrompt = buildUnifiedTranscriptionSystemPrompt();
 
     // Detect mimeType if provided in data URL, default to application/pdf
     let mimeType = "application/pdf";
@@ -223,30 +193,25 @@ OUTPUT DIRECTLY AS PRISTINE MARKDOWN ONLY (Do not wrap in JSON).`;
         ]).finally(() => {
           if (guardTimer) clearTimeout(guardTimer);
         });
-
-        if (detectedPdfUnderlines.totalUnderlines > 0) {
-          const hintLines = detectedPdfUnderlines.pages
-            .filter((p) => p.underlinedPhrases.length > 0)
-            .slice(0, 12)
-            .map((p) => `  - Page ${p.pageNumber}: ${p.underlinedPhrases.slice(0, 20).join("، ")}`);
-          if (hintLines.length > 0) {
-            userPrompt += `\n\n- VERIFIED DIGITAL UNDERLINES IN SOURCE PDF VECTOR LAYER (MUST wrap these exact words/phrases in <u>...</u> where underlined on each page):\n${hintLines.join("\n")}`;
-          }
-        }
       } catch {
         // Non-fatal pre-scan bypass
       }
     }
 
+    const userPrompt = buildUnifiedTranscriptionUserPrompt({
+      fileName: filename || "document.pdf",
+      underlineHints: detectedPdfUnderlines.pages,
+    });
+
     const outcome = await executeWithModelPool({
       ai,
       maxRounds: 3,
-      timeoutMs: 45000,
+      timeoutMs: 65000,
       respectCooldownGate: true,
       pauseBetweenRounds: true,
       pauseBetweenModelsMs: 400,
       buildTimeoutMessage: (modelName) =>
-        `Model ${modelName} call timed out after 45s (peak demand safeguard)`,
+        `Model ${modelName} call timed out after 65s (peak demand safeguard)`,
       onModelAttempt: (round, maxRounds, modelName) => {
         console.log(`[Round ${round + 1}/${maxRounds}] Sending conversion request using model: ${modelName}...`);
       },
@@ -435,12 +400,17 @@ OUTPUT DIRECTLY AS PRISTINE MARKDOWN ONLY (Do not wrap in JSON).`;
     markdownContent = normalizeCombiningUnderlines(markdownContent);
     markdownContent = cleanMarkdown(markdownContent);
     markdownContent = markdownContent.replace(/\\underline\{([^}]+)\}/g, '<u>$1</u>');
-    // Apply full Arabic normalization, OCR mojibake repair, and bilingual boundary polishing
-    markdownContent = polishBilingualBoundariesCore(toStandardArabic(markdownContent));
+    // Apply full Arabic normalization, OCR mojibake repair, MCQ stacking, exam/ayah normalization, bracket polish, and bilingual boundary polishing
+    markdownContent = normalizeBracketsAndPunctuationCore(
+      normalizeExamPoetryAndAyahFormattingCore(
+        explodeMultipleChoicesCore(polishBilingualBoundariesCore(toStandardArabic(markdownContent)))
+      )
+    );
     // Reinforce any missed digital PDF vector underlines on pages containing underline questions
     if (detectedPdfUnderlines.totalUnderlines > 0) {
       markdownContent = applyVerifiedUnderlinesToMarkdown(markdownContent, detectedPdfUnderlines.pages, true);
     }
+    markdownContent = sanitizeMarkdownOutput(markdownContent);
 
     // Generate plainText safely without markdown syntax
     const plainText = markdownContent
@@ -506,8 +476,7 @@ OUTPUT DIRECTLY AS PRISTINE MARKDOWN ONLY (Do not wrap in JSON).`;
       data: parsedData,
     });
   } catch (error: any) {
-    const rawError = error?.message || String(error);
-    console.error("PDF Conversion Error:", rawError);
+    const errorId = logServerError("convertPdf.route", error);
     if (!isManagedClient) {
       try {
         const identity = governanceManager.extractClientIdentity(req);
@@ -522,14 +491,17 @@ OUTPUT DIRECTLY AS PRISTINE MARKDOWN ONLY (Do not wrap in JSON).`;
           pagesCount: 0,
           extractionMethod: "vision_ocr",
           durationMs: Date.now() - startedAt,
-          errorMessage: rawError,
+          errorMessage: `Server error (${errorId})`,
           startedAt,
           completedAt: Date.now(),
         });
       } catch {}
     }
     const mapped = classifyGeminiHttpError(error);
-    return res.status(mapped.status).json(mapped.body);
+    return res.status(mapped.status).json({
+      ...mapped.body,
+      requestId: errorId,
+    });
   }
 });
 
@@ -592,13 +564,12 @@ app.post("/api/contextual-check", async (req, res) => {
     const resultText = contextualOutcome.kind === "success" ? contextualOutcome.responseText : "";
 
     if (!resultText) {
-      const lastErr = contextualOutcome.kind === "failed" ? (contextualOutcome.lastError as any) : null;
       return res.json({
         success: true,
         data: {
           correctedMarkdown: markdown,
           isAiVerified: false,
-          fallbackReason: lastErr?.message || "AI model unavailable, canonical rule engine applied",
+          fallbackReason: "تم تطبيق محرك القواعد المعياري محلياً",
         },
       });
     }
@@ -628,7 +599,7 @@ app.post("/api/contextual-check", async (req, res) => {
         data: {
           correctedMarkdown: markdown,
           isAiVerified: false,
-          fallbackReason: "Preserving strict 1:1 page break parity",
+          fallbackReason: "تم الحفاظ على تطابق فواصل الصفحات الأصلي",
         },
       });
     }
@@ -636,19 +607,19 @@ app.post("/api/contextual-check", async (req, res) => {
     res.json({
       success: true,
       data: {
-        correctedMarkdown: resultText.trim(),
+        correctedMarkdown: sanitizeMarkdownOutput(resultText.trim()),
         isAiVerified: true,
       },
     });
   } catch (error: any) {
-    console.error("Contextual checker route error:", error);
+    logServerError("contextualCheck.route", error);
     // Graceful fallback to prevent disrupting client conversion pipeline
     res.json({
       success: true,
       data: {
-        correctedMarkdown: req.body?.markdown || "",
+        correctedMarkdown: typeof req.body?.markdown === "string" ? req.body.markdown : "",
         isAiVerified: false,
-        fallbackReason: error?.message || "Internal fallback to canonical rule engine",
+        fallbackReason: "تم تطبيق محرك القواعد المعياري محلياً",
       },
     });
   }
@@ -746,7 +717,7 @@ app.post("/api/grammar-syntax-check", async (req, res) => {
       data: analysisResult,
     });
   } catch (error: any) {
-    console.error("Grammar syntax analyzer error:", error);
+    logServerError("grammarSyntaxCheck.route", error);
     // Graceful fallback to local grammar analyzer
     res.json({
       success: true,
@@ -763,11 +734,17 @@ app.post("/api/grammar-syntax-check", async (req, res) => {
 // Dedicated binary Word (.docx) export route
 registerExportRoutes(app);
 
-// Register Live Model Discovery & Rotation Status routes (/api/models/*)
-registerModelPoolRoutes(app, getGeminiClient);
+// Word (.docx) Numbering Stripper, PDF Synchronizer & Restyler API (/api/docx/numbering/*)
+registerDocxNumberingRoutes(app);
 
-// Register Persistent Background Conversion Jobs API (/api/jobs/*)
-const jobManager = registerBackgroundJobRoutes(app, PROJECT_ROOT, getGeminiClient);
+// Smart Regional Text Formatting & Numbering Refinement API (/api/smart-correct)
+registerSmartCorrectionRoutes(app);
+
+// Register Live Model Discovery & Rotation Status routes (/api/models/*)
+registerModelPoolRoutes(app, getGeminiClient, adminAuth);
+
+// Register Persistent Background Conversion Jobs API (/api/jobs/* + /api/jobs/stream SSE)
+const jobManager = registerBackgroundJobRoutes(app, PROJECT_ROOT, getGeminiClient, adminAuth);
 jobManager.setGovernanceManager(governanceManager);
 
 // Register Smart Compilation Studio routes (/api/compiler/*)
@@ -854,7 +831,7 @@ async function startServer() {
       sharedModelPool.discoverAndVerify(getGeminiClient(), { probeActive: true }).catch(() => {});
     }, 1500);
     refreshInterval = setInterval(() => {
-      sharedModelPool.discoverAndVerify(getGeminiClient(), { probeActive: false }).catch(() => {});
+      sharedModelPool.discoverAndVerify(getGeminiClient(), { probeActive: true }).catch(() => {});
     }, 15 * 60 * 1000);
     refreshInterval.unref();
   });

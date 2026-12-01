@@ -60,8 +60,8 @@ function stabilizeMarkdownTable(
     if (!trimmed.includes('|')) continue;
     let clean = trimmed;
     if (clean.startsWith('|')) clean = clean.slice(1);
-    if (clean.endsWith('|')) clean = clean.slice(0, -1);
-    const cells = clean.split('|').map(c => c.trim());
+    if (clean.endsWith('|') && !clean.endsWith('\\|')) clean = clean.slice(0, -1);
+    const cells = clean.split(/(?<!\\)\|/).map(c => c.trim());
     if (cells.length > 0) {
       parsedRows.push(cells);
     }

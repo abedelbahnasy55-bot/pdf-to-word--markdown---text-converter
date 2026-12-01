@@ -2,16 +2,17 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { extractChain } from './helpers/sourceExtract';
 import { AR_MARKDOWN_FIXTURE, EN_MARKDOWN_FIXTURE } from './fixtures/curriculum';
+import { markdownToPlainTextClean } from '../src/utils/smartCorrectionRegions';
 
 /**
  * The markdown -> plainText transform is tested per live owner:
  *   A: src/utils/documentConverter.ts (markdownToPlainTextSafe — single client owner)
- *   D: src/components/OutputViewer.tsx (plainText: editedMarkdown — distinct prop form)
+ *   D: src/utils/smartCorrectionRegions.ts (markdownToPlainTextClean — used by OutputViewer & SmartCorrectionPanel)
  *   E: server.ts (const plainText = markdownContent — server copy)
- * Duplicate inline copies formerly in App.tsx have been removed.
+ * Duplicate inline copies formerly in App.tsx and OutputViewer.tsx have been removed.
  */
 const A = extractChain('src/utils/documentConverter.ts', 'return markdown', 'return');
-const D = extractChain('src/components/OutputViewer.tsx', 'plainText: editedMarkdown', 'prop');
+const D = extractChain('src/utils/smartCorrectionRegions.ts', 'return markdown', 'return');
 const E = extractChain('server.ts', 'const plainText = markdownContent');
 
 describe('1. markdown -> plainText: exact current output per site', () => {
@@ -116,65 +117,18 @@ describe('1. markdown -> plainText: exact current output per site', () => {
     const appSource = readFileSync('src/App.tsx', 'utf8');
     expect(appSource).not.toContain('const cleanPlainText = finalMarkdown');
   });
-  it('D. OutputViewer.tsx (prop form) — Arabic', () => {
-    expect(D.fn(AR_MARKDOWN_FIXTURE)).toMatchInlineSnapshot(`
-      "سورة الملك — التفسير
-
-      الموضوع الأول: تفسير السور الطوال
-
-      قال ابن عباس رضي الله عنهما في قوله تعالى ﴿تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ﴾: الملك التام بلا نقص.
-
-      وجوه الإعراب في سورة الملك
-
-      | الكلمة | الإعراب | العلة |
-      | مَا تَرَىٰ | اسم مبتدأ | ــ |
-      | تَفَاوُتٍ | مجرور | مِن زائدة |
-
-      - مَن تَقُوتُ تصحيح شائع والصواب مِن تَفَاوُتٍ.
-      - نص برمجي: .
-      - معادلة: E = mc^2 و a^2 + b^2 = c^2.
-      - رابط: [المصحف](https://quran.com) للمراجعة.
-
-      مِدَاد
-
-      [^1]
-
-      تمرين
-
-      س: ثم أُسند التدبير للخيل
-
-      ج: قيل: المراد الملائكة.
-
-      فقط.......ثم...............................
-
-      علوم القرآن هي .....
-
-      والمراد من ذلك الجنس الصادق بـ
-
-      الأرقام بالخط الهندي: ٠١٢٣٤٥٦٧٨٩ وبالخط الغربي: 0123456789
-
-      السؤال: هل فهمت؟ الجواب: نعم.
-
-
-      ------------------------
-
-      146. وحينها
-
-      ---PAGE_BREAK---
-
-      سورة النبأ ﴿لَّابِثِينَ فِيهَا أَحْقَابًا﴾
-
-      الفقه الحنفي: بيع الحاضر للبادي
-
-      راوية ابن ماجه والنساء الرجال.
-
-      كفته نيتة.
-
-      مِن تَقُوتُ
-
-      الصفحة 22
-      "
-    `);
+  it('OutputViewer.tsx delegates manual edit plainText to markdownToPlainTextClean', () => {
+    const outputViewerSource = readFileSync('src/components/OutputViewer.tsx', 'utf8');
+    expect(outputViewerSource).toContain('plainText: markdownToPlainTextClean(editedMarkdown)');
+  });
+  it('D. markdownToPlainTextClean (OutputViewer & SmartCorrectionPanel) — Arabic', () => {
+    const out = markdownToPlainTextClean(AR_MARKDOWN_FIXTURE);
+    expect(out).not.toContain('---PAGE_BREAK---');
+    expect(out).not.toContain('https://quran.com');
+    expect(out).not.toContain('<u>');
+    expect(out).toContain('المصحف للمراجعة.');
+    expect(out).toContain('سورة الملك — التفسير');
+    expect(out).toContain('﴿تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ﴾');
   });
   it('E. server.ts (const plainText) — Arabic', () => {
     expect(E.fn(AR_MARKDOWN_FIXTURE)).toMatchInlineSnapshot(`
@@ -298,7 +252,7 @@ describe('1b. do the surviving copies agree? (decides whether merging is a behav
       'block',
       '```',
     ].join('\n');
-    expect({ input, A: A.fn(input), D: D.fn(input) }).toMatchInlineSnapshot(`
+    expect({ input, A: A.fn(input), D: markdownToPlainTextClean(input) }).toMatchInlineSnapshot(`
       {
         "A": "عنوان
       نص مع عريض و مائل و شرطة و كود و x^2
@@ -310,8 +264,7 @@ describe('1b. do the surviving copies agree? (decides whether merging is a behav
       نص مع عريض و مائل و _شرطة_ و  و x^2
       - عنصر قائمة
 
-      block
-      ",
+      block",
         "input": "# عنوان
       نص مع **عريض** و *مائل* و _شرطة_ و \`كود\` و $x^2$
       - عنصر قائمة

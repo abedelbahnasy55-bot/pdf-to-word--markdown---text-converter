@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "AdminVault": {
+      "title": "Admin Vault",
+      "description": "Persistent scrypt password hash and session version for the Admin Console so credentials survive container restarts.",
+      "type": "object",
+      "properties": {
+        "salt": {
+          "type": "string",
+          "description": "Random hex salt used for scrypt password hashing."
+        },
+        "passwordHash": {
+          "type": "string",
+          "description": "Server-generated scrypt password hash in hex."
+        },
+        "sessionVersion": {
+          "type": "integer",
+          "description": "Monotonic session generation counter."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin vault was last updated."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase UID of the verified owner/admin who saved the vault."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the admin who saved the vault."
+        }
+      },
+      "required": [
+        "salt",
+        "passwordHash",
+        "sessionVersion",
+        "updatedAt",
+        "updatedByUid",
+        "updatedByEmail"
+      ]
+    },
+    "AdminGovernanceSnapshot": {
+      "title": "Admin Governance Snapshot",
+      "description": "Persistent cloud backup of Admin Console site controls so maintenance mode and IP rules survive container restarts.",
+      "type": "object",
+      "properties": {
+        "siteControlsJson": {
+          "type": "string",
+          "description": "JSON-serialized SiteControls object."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last governance backup."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase UID of the admin who saved the snapshot."
+        }
+      },
+      "required": [
+        "siteControlsJson",
+        "updatedAt",
+        "updatedByUid"
+      ]
+    },
+    "AdminMember": {
+      "title": "Admin Member",
+      "description": "Authorized admin accounts managed exclusively by the verified platform owner.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admin_vault/{vaultId}": {
+      "schema": { "$ref": "#/entities/AdminVault" },
+      "description": "Single-document ('primary') encrypted admin credential vault readable and writable only by verified admins."
+    },
+    "/admin_governance/{docId}": {
+      "schema": { "$ref": "#/entities/AdminGovernanceSnapshot" },
+      "description": "Single-document ('primary') governance controls backup readable and writable only by verified admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "RBAC admin registry managed exclusively by the verified owner."
+    }
+  }
+}

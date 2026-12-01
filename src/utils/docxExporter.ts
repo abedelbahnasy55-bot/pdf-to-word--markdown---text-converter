@@ -10,11 +10,23 @@ import {
   type TypographyOptions,
   type FontProfileId,
   type ScriptSegment,
+  type DocxNumberingMode,
 } from '../../shared/typographyDocxCore';
 import { polishBilingualBoundariesCore } from '../../shared/arabicPipelineCore';
+import {
+  applyCustomNumberingBlueprintToMarkdown,
+  isBlueprintDefaultExact,
+  type CustomNumberingBlueprint,
+} from '../../shared/docxNumberingRulesCore';
 import { exportDocxRequest } from '../api/conversionApi';
 
-export type { TypographyOptions, FontProfileId, ScriptSegment };
+export type {
+  TypographyOptions,
+  FontProfileId,
+  ScriptSegment,
+  DocxNumberingMode,
+  CustomNumberingBlueprint,
+};
 export { TYPOGRAPHY_PROFILES, segmentByScript, resolveParagraphDirection };
 
 export interface DocxExportOptions {
@@ -28,6 +40,8 @@ export interface DocxExportOptions {
   englishFont?: string;
   arabicSizePt?: number;
   englishSizePt?: number;
+  numberingMode?: DocxNumberingMode;
+  numberingBlueprint?: CustomNumberingBlueprint;
 }
 
 /**
@@ -37,10 +51,25 @@ export interface DocxExportOptions {
  * Automatically falls back to server-side binary generation if browser assembly encounters constraints.
  */
 export async function generateDocxBlob(options: DocxExportOptions): Promise<Blob> {
-  const polishedMarkdown = polishBilingualBoundariesCore(options.markdown || '');
-  const payload = {
+  let processedMarkdown = polishBilingualBoundariesCore(options.markdown || '');
+  let blueprintAppliedOnClient = false;
+  if (
+    options.numberingMode !== 'strip_all' &&
+    options.numberingBlueprint &&
+    !isBlueprintDefaultExact(options.numberingBlueprint)
+  ) {
+    processedMarkdown = applyCustomNumberingBlueprintToMarkdown(
+      processedMarkdown,
+      options.numberingBlueprint
+    ).markdown;
+    blueprintAppliedOnClient = true;
+  }
+
+  const payload: DocxExportOptions = {
     ...options,
-    markdown: polishedMarkdown,
+    markdown: processedMarkdown,
+    // Prevent server-side /api/export-docx fallback from applying the same blueprint a second time
+    numberingBlueprint: blueprintAppliedOnClient ? undefined : options.numberingBlueprint,
   };
 
   try {

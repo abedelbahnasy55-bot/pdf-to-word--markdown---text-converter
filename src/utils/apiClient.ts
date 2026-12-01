@@ -1,8 +1,11 @@
 const TEAM_TOKEN_STORAGE_KEY = 'studio_team_session_token';
+const ADMIN_TOKEN_STORAGE_KEY = 'studio_admin_session_token';
 const CLIENT_ID_STORAGE_KEY = 'studio_client_id';
 export const AUTH_REQUIRED_EVENT = 'studio:auth-required';
+export const ADMIN_AUTH_REQUIRED_EVENT = 'studio:admin-auth-required';
 
 let memoryClientIdFallback = '';
+let memoryAdminTokenFallback = '';
 
 export function getOrCreateClientId(): string {
   if (typeof window === 'undefined') return '';
@@ -67,17 +70,46 @@ export function setStoredTeamToken(token: string | null): void {
   } catch {}
 }
 
+export function getStoredAdminSessionToken(): string {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || memoryAdminTokenFallback;
+    }
+  } catch {}
+  return memoryAdminTokenFallback;
+}
+
+export function setStoredAdminSessionToken(token: string | null): void {
+  const clean = token && token.trim() ? token.trim() : '';
+  memoryAdminTokenFallback = clean;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (clean) {
+        window.sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, clean);
+      } else {
+        window.sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+      }
+    }
+  } catch {}
+}
+
+export function clearStoredAdminSessionToken(): void {
+  setStoredAdminSessionToken(null);
+}
+
 export function buildApiHeaders(existing?: HeadersInit): HeadersInit | undefined {
   const token = getStoredTeamToken();
+  const adminToken = getStoredAdminSessionToken();
   const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
   const clientId = isBrowser ? getOrCreateClientId() : '';
   const deviceLabel = isBrowser ? getBrowserDeviceLabel() : '';
 
-  if (!token && !clientId) return existing;
+  if (!token && !adminToken && !clientId) return existing;
 
   if (existing instanceof Headers) {
     const cloned = new Headers(existing);
     if (token && !cloned.has('X-Team-Session')) cloned.set('X-Team-Session', token);
+    if (adminToken && !cloned.has('X-Admin-Session')) cloned.set('X-Admin-Session', adminToken);
     if (clientId && !cloned.has('X-Client-Id')) cloned.set('X-Client-Id', clientId);
     if (deviceLabel && !cloned.has('X-Client-Device')) {
       cloned.set('X-Client-Device', encodeURIComponent(deviceLabel));
@@ -87,6 +119,7 @@ export function buildApiHeaders(existing?: HeadersInit): HeadersInit | undefined
   if (Array.isArray(existing)) {
     const out: Array<[string, string]> = [...existing] as Array<[string, string]>;
     if (token) out.push(['X-Team-Session', token]);
+    if (adminToken) out.push(['X-Admin-Session', adminToken]);
     if (clientId) out.push(['X-Client-Id', clientId]);
     if (deviceLabel) out.push(['X-Client-Device', encodeURIComponent(deviceLabel)]);
     return out;
@@ -95,6 +128,7 @@ export function buildApiHeaders(existing?: HeadersInit): HeadersInit | undefined
     ...(existing as Record<string, string> | undefined),
   };
   if (token) merged['X-Team-Session'] = token;
+  if (adminToken) merged['X-Admin-Session'] = adminToken;
   if (clientId) merged['X-Client-Id'] = clientId;
   if (deviceLabel) merged['X-Client-Device'] = encodeURIComponent(deviceLabel);
   return merged;
@@ -139,6 +173,9 @@ export async function apiFetch(
           if (payload?.authRequired) {
             setStoredTeamToken(null);
             window.dispatchEvent(new CustomEvent(AUTH_REQUIRED_EVENT));
+          } else if (payload?.adminAuthRequired) {
+            clearStoredAdminSessionToken();
+            window.dispatchEvent(new CustomEvent(ADMIN_AUTH_REQUIRED_EVENT));
           }
         } catch {}
       }

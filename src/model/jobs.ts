@@ -15,6 +15,7 @@ export interface ServerJobMeta {
   digitalPages: number;
   ocrPages: number;
   currentPageRange?: string;
+  pageRange?: { startPage: number; endPage: number };
   completedBatches: number;
   totalBatches: number;
   currentPhaseLabel: string;

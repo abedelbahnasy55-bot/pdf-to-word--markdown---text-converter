@@ -18,6 +18,7 @@ import {
   polishBilingualBoundariesCore,
 } from '../shared/arabicPipelineCore.js';
 import { generateDocxBlob } from '../src/utils/docxExporter';
+import { markdownToPlainTextClean } from '../src/utils/smartCorrectionRegions';
 
 const execFileAsync = promisify(execFile);
 const tempDirs: string[] = [];
@@ -197,8 +198,8 @@ describe('Unified Bilingual & Arabic QA Refinement Pipeline', () => {
   });
 });
 
-describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', () => {
-  it('responds to initialize, tools/list (7 tools), check_pipeline_health, and export_markdown_to_docx cleanly over stdio when server is down', async () => {
+describe('MCP Server v3.1.0 JSON-RPC Protocol, Full Website Parity & Offline Resilience', () => {
+  it('responds to initialize (v3.1.0), tools/list (14 tools), check_pipeline_health, and export_markdown_to_docx cleanly over stdio when server is down', async () => {
     const outDir = makeTempDir();
     const docxOutPath = path.join(outDir, 'bilingual_test.docx');
 
@@ -225,7 +226,7 @@ describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', (
           name: 'export_markdown_to_docx',
           arguments: {
             title: 'مستند اختبار MCP الشامل',
-            markdown: '# عنوان رئيسي\n\nيدعم التصدير Offline Mode بالكامل مع كلمات Arabic و English متداخلة.',
+            markdown: '# عنوان رئيسي\n\nيدعم التصدير Offline Mode بالكامل مع كلمات Arabic و English متداخلة و <u>تسطير نحوي</u>.',
             output_path: docxOutPath,
             font_profile: 'heritage_azhari',
           },
@@ -271,7 +272,7 @@ describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', (
       .map((l) => JSON.parse(l));
 
     const initResp = responses.find((r) => r.id === 1);
-    expect(initResp?.result?.serverInfo?.version).toBe('2.0.0');
+    expect(initResp?.result?.serverInfo?.version).toBe('3.1.0');
 
     const toolsResp = responses.find((r) => r.id === 2);
     const toolNames = toolsResp?.result?.tools?.map((t: any) => t.name) || [];
@@ -283,14 +284,27 @@ describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', (
       'audit_and_repair_document',
       'export_markdown_to_docx',
       'check_pipeline_health',
+      'scan_document_numbering',
+      'apply_numbering_blueprint',
+      'sync_docx_numbering_with_pdf',
+      'restyle_or_strip_docx_numbering',
+      'manage_server_jobs',
+      'smart_correct_document',
+      'search_and_compile_sources',
     ]);
 
     const healthResp = responses.find((r) => r.id === 3);
     const healthData = JSON.parse(healthResp.result.content[0].text);
+    expect(healthData.version).toBe('3.1.0');
+    expect(healthData.totalTools).toBe(14);
     expect(healthData.remoteServerReachable).toBe(false);
     expect(healthData.offlineCapabilities.localDigitalPdfExtractorReady).toBe(true);
     expect(healthData.offlineCapabilities.localDocxUpgradeAndAuditReady).toBe(true);
     expect(healthData.offlineCapabilities.sharedQaPipelineLoaded).toBe(true);
+    expect(healthData.offlineCapabilities.numberingEngineReady).toBe(true);
+    expect(healthData.offlineCapabilities.smartCorrectionReady).toBe(true);
+    expect(healthData.offlineCapabilities.semanticSearchReady).toBe(true);
+    expect(healthData.offlineCapabilities.underlinePreservationReady).toBe(true);
     expect(healthData.availableTypographyProfiles.length).toBe(5);
     expect(healthData.availableTypographyProfiles[0].arabicFont).toBe('Amiri');
     expect(healthData.availableTypographyProfiles[0].englishFont).toBe('Plus Jakarta Sans');
@@ -307,6 +321,7 @@ describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', (
     expect(docXml).toContain('Traditional Arabic');
     expect(docXml).toContain('Calibri');
     expect(docXml).toContain('Offline Mode');
+    expect(docXml).toContain('<w:u ');
   });
 
   it('converts a digital PDF offline via Tier-3 pdf-parse fallback when remote server is completely down', async () => {
@@ -390,12 +405,12 @@ describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', (
     expect(docXml).toContain('Times New Roman');
   });
 
-  it('audits and repairs an existing corrupted .docx locally via audit_and_repair_document', async () => {
+  it('audits and repairs an existing corrupted .docx locally via audit_and_repair_document while preserving underlines and soft breaks', async () => {
     const workDir = makeTempDir();
     const outDir = path.join(workDir, 'repaired');
     const rawDocxPath = path.join(workDir, 'legacy_book.docx');
 
-    // Create a minimal raw DOCX with glued Arabic-English text and OCR artifacts
+    // Create a minimal raw DOCX with glued Arabic-English text, OCR artifacts, an underlined phrase, and a soft break
     const rawDoc = new docx.Document({
       sections: [
         {
@@ -403,6 +418,13 @@ describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', (
             new docx.Paragraph({
               children: [
                 new docx.TextRun('النظامModel Context Protocolيعمل بدقة. ان العلم الي النور شمخ.'),
+              ],
+            }),
+            new docx.Paragraph({
+              children: [
+                new docx.TextRun('أعرب ما تحته خط: '),
+                new docx.TextRun({ text: 'العلم', underline: { type: docx.UnderlineType.SINGLE } }),
+                new docx.TextRun({ text: ' نور.', break: 1 }),
               ],
             }),
           ],
@@ -455,12 +477,351 @@ describe('MCP Server v2.0 JSON-RPC Protocol & Offline/Server-Down Resilience', (
     expect(repairedMd).toContain('النظام Model Context Protocol يعمل');
     expect(repairedMd).toContain('إلى');
     expect(repairedMd).not.toContain('شمخ');
+    expect(repairedMd).toContain('<u>العلم</u>');
+  });
+
+  it('runs all 4 Smart Numbering MCP tools offline (scan, apply_blueprint, sync_with_pdf, restyle/strip) without double-numbering', async () => {
+    const workDir = makeTempDir();
+    const messyDocxPath = path.join(workDir, 'exam_messy.docx');
+    const fixedDocxPath = path.join(workDir, 'exam_fixed.docx');
+    const syncedDocxPath = path.join(workDir, 'exam_synced.docx');
+    const flattenedDocxPath = path.join(workDir, 'exam_flattened.docx');
+    const strippedDocxPath = path.join(workDir, 'exam_stripped.docx');
+
+    // Build a synthetic DOCX with word/numbering.xml + stacked double-numbering + underline
+    const zipIn = new JSZip();
+    zipIn.file(
+      '[Content_Types].xml',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' +
+        '</Types>'
+    );
+    zipIn.file(
+      '_rels/.rels',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+        '</Relationships>'
+    );
+    zipIn.file(
+      'word/_rels/document.xml.rels',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' +
+        '</Relationships>'
+    );
+    zipIn.file(
+      'word/numbering.xml',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1-"/></w:lvl></w:abstractNum>' +
+        '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>' +
+        '</w:numbering>'
+    );
+    zipIn.file(
+      'word/document.xml',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
+        '<w:r><w:t xml:space="preserve">1- 1- أعرب ما تحته خط: </w:t></w:r>' +
+        '<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>المجتهد</w:t></w:r>' +
+        '<w:r><w:t xml:space="preserve"> ناجح.</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
+        '<w:r><w:t>ما حكم النون الساكنة في التجويد؟</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
+    );
+    fs.writeFileSync(messyDocxPath, await zipIn.generateAsync({ type: 'nodebuffer' }));
+
+    const referenceText = [
+      'س١: أعرب ما تحته خط: المجتهد ناجح.',
+      'س٢: ما حكم النون الساكنة في التجويد؟',
+    ].join('\n');
+
+    const requests = [
+      {
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: { name: 'scan_document_numbering', arguments: { file_path: messyDocxPath } },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: {
+          name: 'apply_numbering_blueprint',
+          arguments: {
+            file_path: messyDocxPath,
+            output_path: fixedDocxPath,
+            preset_id: 'fix_anomalies_only',
+          },
+        },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 12,
+        method: 'tools/call',
+        params: {
+          name: 'sync_docx_numbering_with_pdf',
+          arguments: {
+            docx_path: messyDocxPath,
+            pdf_text: referenceText,
+            output_path: syncedDocxPath,
+          },
+        },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 13,
+        method: 'tools/call',
+        params: {
+          name: 'restyle_or_strip_docx_numbering',
+          arguments: {
+            docx_path: messyDocxPath,
+            target_style: 'flatten_auto_lists',
+            output_path: flattenedDocxPath,
+          },
+        },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 14,
+        method: 'tools/call',
+        params: {
+          name: 'restyle_or_strip_docx_numbering',
+          arguments: {
+            docx_path: messyDocxPath,
+            target_style: 'strip',
+            output_path: strippedDocxPath,
+          },
+        },
+      },
+    ];
+
+    const scriptPath = path.resolve(process.cwd(), 'scripts', 'mcp-server.js');
+    const child = execFile(process.execPath, [scriptPath], {
+      env: { ...process.env, CONVERTER_SERVER_URL: 'http://127.0.0.1:59999', GEMINI_API_KEY: '' },
+      timeout: 25000,
+    });
+    child.stdin!.write(requests.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    child.stdin!.end();
+
+    let stdout = '';
+    child.stdout!.on('data', (c) => {
+      stdout += String(c);
+    });
+    await new Promise<void>((resolve, reject) => {
+      child.on('exit', () => resolve());
+      child.on('error', reject);
+    });
+
+    const responses = stdout
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+
+    // 10. scan_document_numbering
+    const scanResp = responses.find((r) => r.id === 10);
+    expect(scanResp.result.isError).not.toBe(true);
+    const scanData = JSON.parse(scanResp.result.content[0].text);
+    expect(scanData.totalParagraphs).toBe(2);
+    const autoListEntry = scanData.levelInventory.find((e: any) => e.role === 'word_auto_list');
+    expect(autoListEntry?.count).toBe(2);
+    expect(scanData.anomalies.length).toBeGreaterThan(0);
+
+    // 11. apply_numbering_blueprint
+    const applyResp = responses.find((r) => r.id === 11);
+    expect(applyResp.result.isError).not.toBe(true);
+    expect(fs.existsSync(fixedDocxPath)).toBe(true);
+    const fixedXml = await (await JSZip.loadAsync(fs.readFileSync(fixedDocxPath)))
+      .file('word/document.xml')!
+      .async('string');
+    expect(fixedXml).toContain('<w:u w:val="single"/>');
+    expect(fixedXml).not.toContain('1- 1-');
+
+    // 12. sync_docx_numbering_with_pdf
+    const syncResp = responses.find((r) => r.id === 12);
+    expect(syncResp.result.isError).not.toBe(true);
+    const syncData = JSON.parse(syncResp.result.content[0].text);
+    expect(syncData.status).toBe('completed');
+    expect(fs.existsSync(syncedDocxPath)).toBe(true);
+    const syncedXml = await (await JSZip.loadAsync(fs.readFileSync(syncedDocxPath)))
+      .file('word/document.xml')!
+      .async('string');
+    expect(syncedXml).toContain('س١:');
+    expect(syncedXml).toContain('س٢:');
+    expect(syncedXml).not.toContain('<w:numPr>');
+    expect(syncedXml).toContain('<w:u w:val="single"/>');
+
+    // 13. restyle_or_strip_docx_numbering (flatten_auto_lists)
+    const flatResp = responses.find((r) => r.id === 13);
+    expect(flatResp.result.isError).not.toBe(true);
+    const flatXml = await (await JSZip.loadAsync(fs.readFileSync(flattenedDocxPath)))
+      .file('word/document.xml')!
+      .async('string');
+    expect(flatXml).not.toContain('<w:numPr>');
+    expect(flatXml).toContain('<w:u w:val="single"/>');
+
+    // 14. restyle_or_strip_docx_numbering (strip)
+    const stripResp = responses.find((r) => r.id === 14);
+    expect(stripResp.result.isError).not.toBe(true);
+    const stripXml = await (await JSZip.loadAsync(fs.readFileSync(strippedDocxPath)))
+      .file('word/document.xml')!
+      .async('string');
+    expect(stripXml).not.toContain('<w:numPr>');
+    expect(stripXml).not.toContain('1- ');
+    expect(stripXml).toContain('المجتهد');
+  });
+
+  it('runs v3.1.0 smart_correct_document and search_and_compile_sources (semantic_search) completely offline over stdio', async () => {
+    const workDir = makeTempDir();
+    const correctedDocxPath = path.join(workDir, 'corrected_exam.docx');
+    const sourceA = path.join(workDir, 'nahw_exam.md');
+    const sourceB = path.join(workDir, 'tajweed_book.md');
+
+    fs.writeFileSync(
+      sourceA,
+      [
+        '# مراجعة النحو العربي',
+        '',
+        'س١: أعرب ما تحته خط: إن <u>العلم</u> نور يضيء الطريق.',
+        '',
+        'س٢: استخرج فاعلاً مرفوعاً من الفقرة السابقة.',
+      ].join('\n'),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      sourceB,
+      [
+        '# أحكام التجويد والقراءات',
+        '',
+        'الدرس الأول: أحكام النون الساكنة والتنوين (الإظهار، الإدغام، الإقلاب، الإخفاء).',
+        '',
+        'س١: ما حكم النون الساكنة إذا جاء بعدها حرف الباء؟',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const requests = [
+      {
+        jsonrpc: '2.0',
+        id: 20,
+        method: 'tools/call',
+        params: {
+          name: 'smart_correct_document',
+          arguments: {
+            markdown: '1- 1- أعرب ما تحته خط: ان <u>المجتهد</u> الي النجاح شمخ.',
+            mode: 'numbering_and_format',
+            output_path: correctedDocxPath,
+          },
+        },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 21,
+        method: 'tools/call',
+        params: {
+          name: 'search_and_compile_sources',
+          arguments: {
+            action: 'semantic_search',
+            query: 'حكم النون الساكنة والتنوين',
+            source_paths: [sourceA, sourceB],
+            kind_filter: 'all',
+            top_k: 5,
+          },
+        },
+      },
+    ];
+
+    const scriptPath = path.resolve(process.cwd(), 'scripts', 'mcp-server.js');
+    const child = execFile(process.execPath, [scriptPath], {
+      env: { ...process.env, CONVERTER_SERVER_URL: 'http://127.0.0.1:59999', GEMINI_API_KEY: '' },
+      timeout: 25000,
+    });
+    child.stdin!.write(requests.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    child.stdin!.end();
+
+    let stdout = '';
+    child.stdout!.on('data', (c) => {
+      stdout += String(c);
+    });
+    await new Promise<void>((resolve, reject) => {
+      child.on('exit', () => resolve());
+      child.on('error', reject);
+    });
+
+    const responses = stdout
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+
+    // 20. smart_correct_document offline fallback
+    const scResp = responses.find((r) => r.id === 20);
+    expect(scResp.result.isError).not.toBe(true);
+    const scData = JSON.parse(scResp.result.content[0].text);
+    expect(scData.status).toBe('completed');
+    expect(scData.executionMode).toBe('local_deterministic_fallback');
+    expect(scData.underlinesPreservedCount).toBe(1);
+    expect(scData.correctedMarkdown).toContain('<u>المجتهد</u>');
+    expect(scData.correctedMarkdown).not.toContain('1- 1-');
+    expect(scData.correctedMarkdown).not.toContain('شمخ');
+    expect(fs.existsSync(correctedDocxPath)).toBe(true);
+
+    // 21. search_and_compile_sources offline semantic_search
+    const semResp = responses.find((r) => r.id === 21);
+    expect(semResp.result.isError).not.toBe(true);
+    const semData = JSON.parse(semResp.result.content[0].text);
+    expect(semData.executionMode).toBe('offline_lexical_core');
+    expect(semData.sourcesLoaded).toBe(2);
+    expect(semData.results.length).toBeGreaterThan(0);
+    expect(semData.results[0].sourceTitle).toBe('tajweed_book');
   });
 });
 
-describe('MCP / CLI Syntax Check', () => {
-  it('validates syntax of scripts/mcp-server.js and scripts/batch-runner.js', async () => {
+describe('Website Plain-Text Sanitizer & MCP / CLI v3.1.0 Bundle Integrity', () => {
+  it('strips ---PAGE_BREAK---, <u> tags, and Markdown URLs cleanly in markdownToPlainTextClean', () => {
+    const md = '# عنوان\n\nأعرب ما تحته خط: <u>العلم</u> نور.\n\n---PAGE_BREAK---\n\nراجع [الدليل](https://example.com) الآن.';
+    const plain = markdownToPlainTextClean(md);
+    expect(plain).not.toContain('<u>');
+    expect(plain).not.toContain('</u>');
+    expect(plain).not.toContain('---PAGE_BREAK---');
+    expect(plain).not.toContain('https://example.com');
+    expect(plain).toContain('العلم نور.');
+    expect(plain).toContain('راجع الدليل الآن.');
+  });
+
+  it('validates syntax of scripts/mcp-server.js, scripts/batch-runner.js, and Python batch_runner.py plus all 6 shared bundle modules', async () => {
     await execFileAsync(process.execPath, ['--check', path.resolve(process.cwd(), 'scripts/mcp-server.js')]);
     await execFileAsync(process.execPath, ['--check', path.resolve(process.cwd(), 'scripts/batch-runner.js')]);
+
+    // Verify all 6 shared modules required for standalone bundle.zip exist on disk
+    const requiredBundleShared = [
+      path.resolve(process.cwd(), 'shared/arabicPipelineCore.js'),
+      path.resolve(process.cwd(), 'shared/typographyDocxCore.js'),
+      path.resolve(process.cwd(), 'shared/transcriptionPrompt.js'),
+      path.resolve(process.cwd(), 'scripts/shared/docxNumberingCore.js'),
+      path.resolve(process.cwd(), 'scripts/shared/docxNumberingRulesCore.js'),
+      path.resolve(process.cwd(), 'scripts/shared/semanticSearchCore.js'),
+    ];
+    for (const filePath of requiredBundleShared) {
+      expect(fs.existsSync(filePath), `Missing bundled shared module: ${filePath}`).toBe(true);
+    }
+
+    // Verify Python runner compiles cleanly if python3 is present
+    try {
+      await execFileAsync('python3', [
+        '-m',
+        'py_compile',
+        path.resolve(process.cwd(), 'scripts/batch_runner.py'),
+      ]);
+    } catch (err: any) {
+      if (err?.code !== 'ENOENT') throw err;
+    }
   });
 });

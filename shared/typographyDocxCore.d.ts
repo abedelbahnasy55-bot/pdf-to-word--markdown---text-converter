@@ -33,6 +33,8 @@ export interface ScriptSegment {
   isArabic: boolean;
 }
 
+export type DocxNumberingMode = 'preserve_source' | 'strip_all';
+
 export interface BuildDocxOptions extends TypographyOptions {
   title: string;
   markdown: string;
@@ -40,6 +42,7 @@ export interface BuildDocxOptions extends TypographyOptions {
   direction?: 'rtl' | 'ltr' | 'auto';
   author?: string;
   typography?: TypographyOptions;
+  numberingMode?: DocxNumberingMode;
 }
 
 export const DOCX_MIME: string;

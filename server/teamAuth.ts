@@ -371,7 +371,7 @@ function setSessionCookie(res: Response, req: Request, token: string, ttlDays: n
     "HttpOnly",
     isHttps ? "SameSite=None" : "SameSite=Lax",
   ];
-  if (isHttps) parts.push("Secure");
+  if (isHttps) parts.push("Secure", "Partitioned");
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
@@ -387,7 +387,7 @@ function clearSessionCookie(res: Response, req: Request): void {
     "HttpOnly",
     isHttps ? "SameSite=None" : "SameSite=Lax",
   ];
-  if (isHttps) parts.push("Secure");
+  if (isHttps) parts.push("Secure", "Partitioned");
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
@@ -397,9 +397,17 @@ const PUBLIC_AUTH_EXEMPT_PATHS = new Set([
   "/api/auth/status",
   "/api/auth/verify",
   "/api/auth/logout",
+  "/api/admin/auth/status",
+  "/api/admin/auth/setup",
+  "/api/admin/auth/login",
+  "/api/admin/auth/logout",
 ]);
 
-export function registerTeamAuth(app: Express, projectRoot: string): TeamAuthManager {
+export function registerTeamAuth(
+  app: Express,
+  projectRoot: string,
+  adminAuth?: { isAuthenticated: (req: Request) => boolean; isConfigured: () => boolean }
+): TeamAuthManager {
   const manager = new TeamAuthManager(projectRoot);
 
   app.get("/api/auth/status", (req: Request, res: Response) => {
@@ -423,6 +431,7 @@ export function registerTeamAuth(app: Express, projectRoot: string): TeamAuthMan
 
     const limit = manager.checkRateLimit(clientIp);
     if (!limit.allowed) {
+      res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       return res.status(429).json({
         success: false,
         error: `تم تجاوز عدد المحاولات المسموح به. يرجى المحاولة بعد ${limit.retryAfterSeconds} ثانية.`,
@@ -472,7 +481,15 @@ export function registerTeamAuth(app: Express, projectRoot: string): TeamAuthMan
   });
 
   app.post("/api/auth/config", (req: Request, res: Response) => {
-    if (!manager.isRequestAuthenticated(req)) {
+    if (adminAuth && !adminAuth.isAuthenticated(req)) {
+      return res.status(401).json({
+        success: false,
+        adminAuthRequired: true,
+        adminConfigured: adminAuth.isConfigured(),
+        error: "يتطلب تعديل إعدادات قفل الفريق تسجيل الدخول بحساب المشرف.",
+      });
+    }
+    if (!manager.isRequestAuthenticated(req) && !(adminAuth && adminAuth.isAuthenticated(req))) {
       return res.status(401).json({
         success: false,
         authRequired: true,
@@ -502,15 +519,26 @@ export function registerTeamAuth(app: Express, projectRoot: string): TeamAuthMan
         sessionToken,
       });
     } catch (err: any) {
+      const msg = typeof err?.message === "string" && /[\u0600-\u06FF]/.test(err.message)
+        ? err.message
+        : "تعذر تحديث إعدادات رمز الفريق.";
       return res.status(400).json({
         success: false,
-        error: err?.message || "تعذر تحديث إعدادات رمز الفريق.",
+        error: msg,
       });
     }
   });
 
   app.post("/api/auth/revoke-all", (req: Request, res: Response) => {
-    if (!manager.isRequestAuthenticated(req)) {
+    if (adminAuth && !adminAuth.isAuthenticated(req)) {
+      return res.status(401).json({
+        success: false,
+        adminAuthRequired: true,
+        adminConfigured: adminAuth.isConfigured(),
+        error: "يتطلب إلغاء الجلسات تسجيل الدخول بحساب المشرف.",
+      });
+    }
+    if (!manager.isRequestAuthenticated(req) && !(adminAuth && adminAuth.isAuthenticated(req))) {
       return res.status(401).json({
         success: false,
         authRequired: true,
@@ -535,6 +563,7 @@ export function registerTeamAuth(app: Express, projectRoot: string): TeamAuthMan
     if (req.method === "OPTIONS") return next();
     const fullPath = req.originalUrl.split("?")[0];
     if (PUBLIC_AUTH_EXEMPT_PATHS.has(fullPath)) return next();
+    if (adminAuth && adminAuth.isAuthenticated(req)) return next();
     if (!manager.isLockEnabled()) return next();
     if (manager.isRequestAuthenticated(req)) return next();
 

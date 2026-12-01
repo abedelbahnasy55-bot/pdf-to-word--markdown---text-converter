@@ -1,22 +1,33 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  Layers,
-  UploadCloud,
-  Search,
   CheckSquare,
   Square,
-  Trash2,
-  RefreshCw,
+  Search,
+  Upload,
+  Eye,
   ListTree,
+  Trash2,
+  SlidersHorizontal,
   ChevronDown,
   ChevronUp,
+  Loader2,
+  Play,
+  RefreshCw,
 } from 'lucide-react';
-import { formatBytes } from '../../utils/historyStorage';
-import { CustomSelect } from '../ui/CustomSelect';
-import { ORGANIZATION_OPTIONS } from '../../config/compilerOptions';
-import type { CompilerSourceItem } from '../../utils/smartCompilerEngine';
-import type { UnitFilterEntry } from '../../model/compiler';
 import type { OrganizationMode, RepetitionPolicy } from '../../../shared/smartCompilerCore';
+import type { CompilerSourceItem } from '../../utils/smartCompilerEngine';
+import type {
+  AnswersPlacementOverride,
+  TriStateToggle,
+  UnitFilterEntry,
+} from '../../model/compiler';
+import {
+  ANSWERS_PLACEMENT_OPTIONS,
+  ORGANIZATION_OPTIONS,
+  REPETITION_POLICY_OPTIONS,
+  TRI_STATE_TOGGLE_OPTIONS,
+} from '../../config/compilerOptions';
+import { CustomSelect } from '../ui/CustomSelect';
 
 interface SourcesSidebarProps {
   mobilePane: 'sources' | 'chat' | 'canvas';
@@ -31,18 +42,27 @@ interface SourcesSidebarProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onFilesAdded: (files: FileList | File[]) => void;
   sourceSearch: string;
-  onChangeSourceSearch: (q: string) => void;
+  onChangeSourceSearch: (val: string) => void;
   expandedSourceOutlineId: string | null;
   onToggleExpandOutline: (id: string) => void;
+  convertingSourceIds: string[];
+  onConvertSingleSource: (sourceId: string) => void;
+  onPreviewSource: (sourceId: string) => void;
   manualUnitFilters: Record<string, UnitFilterEntry>;
   onToggleSource: (id: string) => void;
   onRemoveUploadedSource: (id: string) => void;
   onToggleLessonUnitState: (sourceId: string, heading: string, mode: 'include' | 'exclude') => void;
   onResetSourceUnitFilter: (sourceId: string) => void;
   organizationModeOverride: OrganizationMode | 'auto';
-  onChangeOrganizationMode: (mode: OrganizationMode | 'auto') => void;
+  onChangeOrganizationMode: (val: OrganizationMode | 'auto') => void;
+  answersPlacementOverride: AnswersPlacementOverride;
+  onChangeAnswersPlacement: (val: AnswersPlacementOverride) => void;
   repetitionPolicy: RepetitionPolicy;
-  onChangeRepetitionPolicy: (policy: RepetitionPolicy) => void;
+  onChangeRepetitionPolicy: (val: RepetitionPolicy) => void;
+  unifyQuestionNumberingOverride: TriStateToggle;
+  onChangeUnifyNumbering: (val: TriStateToggle) => void;
+  includeTocOverride: TriStateToggle;
+  onChangeIncludeToc: (val: TriStateToggle) => void;
 }
 
 export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
@@ -61,6 +81,9 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
   onChangeSourceSearch,
   expandedSourceOutlineId,
   onToggleExpandOutline,
+  convertingSourceIds,
+  onConvertSingleSource,
+  onPreviewSource,
   manualUnitFilters,
   onToggleSource,
   onRemoveUploadedSource,
@@ -68,47 +91,64 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
   onResetSourceUnitFilter,
   organizationModeOverride,
   onChangeOrganizationMode,
+  answersPlacementOverride,
+  onChangeAnswersPlacement,
   repetitionPolicy,
   onChangeRepetitionPolicy,
+  unifyQuestionNumberingOverride,
+  onChangeUnifyNumbering,
+  includeTocOverride,
+  onChangeIncludeToc,
 }) => {
+  const [settingsExpanded, setSettingsExpanded] = useState(false);
+
+  const activeOverridesCount =
+    (organizationModeOverride !== 'auto' ? 1 : 0) +
+    (answersPlacementOverride !== 'auto' ? 1 : 0) +
+    (repetitionPolicy !== 'preserve_across_exams' ? 1 : 0) +
+    (unifyQuestionNumberingOverride !== 'auto' ? 1 : 0) +
+    (includeTocOverride !== 'auto' ? 1 : 0);
+
   return (
     <aside
-      className={`${
-        mobilePane === 'sources' ? 'flex' : 'hidden'
-      } ${
-        isSourcesDrawerOpen ? 'lg:flex lg:w-[300px] xl:w-[320px] shrink-0' : 'lg:hidden'
-      } bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl overflow-hidden flex-col lg:h-full transition-colors`}
+      aria-label="قائمة المصادر وإعدادات الهيكلة"
+      className={`${mobilePane === 'sources' ? 'flex' : 'hidden'} ${
+        isSourcesDrawerOpen ? 'lg:flex' : 'lg:hidden'
+      } w-full lg:w-[292px] xl:w-[310px] shrink-0 flex-col bg-[#FBFBF9] dark:bg-[#0E1118] lg:border-l border-slate-200/90 dark:border-[#1E2433] overflow-hidden`}
     >
-      <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-[#232938] bg-slate-50/70 dark:bg-[#171B26] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">المصادر والملفات</h2>
+      {/* Header */}
+      <div className="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-[#1E2433] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            المصادر والكتب
+          </h2>
+          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            {selectedSourceIds.length}/{availableSources.length}
+          </span>
         </div>
+
         <div className="flex items-center gap-2 text-[11px]">
           <button
             type="button"
             onClick={onSelectAll}
-            className="text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+            className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
           >
-            تحديد الكل
+            الكل
           </button>
           <span className="text-slate-300 dark:text-slate-600">·</span>
           <button
             type="button"
             onClick={onClearSelection}
-            className="text-slate-500 dark:text-slate-400 hover:underline cursor-pointer"
+            className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
           >
-            تفريغ
+            إلغاء
           </button>
         </div>
       </div>
 
-      {/* Direct File Dropzone inside Studio */}
-      <div className="p-3 border-b border-slate-100 dark:border-[#232938] shrink-0">
+      {/* Upload Drop Strip + Inline Filter */}
+      <div className="p-3 space-y-2 border-b border-slate-200/80 dark:border-[#1E2433]">
         <div
-          role="button"
-          tabIndex={0}
-          aria-label="رفع ملفات PDF أو Word أو صور جديدة إلى الاستوديو"
           onDragOver={(e) => {
             e.preventDefault();
             onChangeDragOver(true);
@@ -120,30 +160,27 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
             if (e.dataTransfer.files?.length) onFilesAdded(e.dataTransfer.files);
           }}
           onClick={() => fileInputRef.current?.click()}
+          role="button"
+          tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               fileInputRef.current?.click();
             }
           }}
-          className={`border border-dashed rounded-lg px-3 py-2.5 text-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          className={`px-3 py-2.5 rounded-lg border border-dashed text-center cursor-pointer transition-colors flex items-center justify-center gap-2 ${
             isDragOver
-              ? 'border-blue-500 bg-blue-50 dark:bg-blue-500/15'
-              : 'border-slate-300 dark:border-[#2A3142] hover:border-blue-400 dark:hover:border-blue-500 bg-slate-50/60 dark:bg-[#10131C]'
+              ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300'
+              : 'border-slate-300 dark:border-[#2A3142] hover:border-slate-400 dark:hover:border-slate-500 text-slate-600 dark:text-slate-300 bg-white dark:bg-[#111520]'
           }`}
         >
-          <UploadCloud className="w-4 h-4 text-blue-600 dark:text-blue-400 mx-auto mb-1" />
-          <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
-            رفع ملفات PDF / Word / صور جديدة
-          </p>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400">
-            تُحوَّل تلقائياً قبل التجميع وتُضاف للسجل
-          </p>
+          <Upload className="w-3.5 h-3.5 shrink-0" />
+          <span className="text-xs font-medium">إضافة كتب أو امتحانات (PDF / Word / صور)</span>
           <input
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.docx,.doc,image/*"
+            accept=".pdf,.doc,.docx,image/*"
             className="hidden"
             onChange={(e) => {
               if (e.target.files?.length) {
@@ -155,229 +192,249 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
         </div>
 
         {availableSources.length > 3 && (
-          <div className="relative mt-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={sourceSearch}
               onChange={(e) => onChangeSourceSearch(e.target.value)}
-              placeholder="بحث باسم الكتاب أو السنة..."
-              className="w-full text-xs pr-7 pl-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#10131C] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="تصفية المصادر بالاسم أو السنة..."
+              className="w-full pr-8 pl-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
             />
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-2" />
           </div>
         )}
       </div>
 
-      {/* Sources List (scrollable flex-1) */}
-      <div className="divide-y divide-slate-100 dark:divide-[#232938] flex-1 overflow-y-auto min-h-[180px]">
+      {/* Sources List */}
+      <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-[#1E2433]">
         {filteredSources.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-500">
-            لا توجد مصادر بعد. ارفع ملفاً أعلاه أو حوّل ملفات من الشاشة الرئيسية.
+          <div className="px-4 py-10 text-center space-y-1.5">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {availableSources.length === 0
+                ? 'لا توجد مصادر بعد'
+                : 'لا توجد مصادر مطابقة للتصفية'}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              {availableSources.length === 0
+                ? 'ارفع ملفات PDF أو Word هنا مباشرة، أو ستظهر ملفاتك المحولة من السجل تلقائياً.'
+                : 'امسح نص التصفية لعرض كافة الكتب المتاحة.'}
+            </p>
           </div>
         ) : (
           filteredSources.map((src) => {
             const isSelected = selectedSourceIds.includes(src.id);
-            const isOutlineOpen = expandedSourceOutlineId === src.id;
+            const isExpanded = expandedSourceOutlineId === src.id;
+            const isConverting =
+              src.status === 'converting' || convertingSourceIds.includes(src.id);
             const unitFilter = manualUnitFilters[src.id] || {
               includeUnits: [],
               excludeUnits: [],
             };
-            const activeFilterCount =
+            const filterCount =
               unitFilter.includeUnits.length + unitFilter.excludeUnits.length;
 
             return (
               <div
                 key={src.id}
-                className={`transition-colors ${
+                className={`px-3 py-2.5 transition-colors ${
                   isSelected
-                    ? 'bg-blue-50/50 dark:bg-blue-500/10'
-                    : 'hover:bg-slate-50/80 dark:hover:bg-[#171B26]'
+                    ? 'bg-white dark:bg-[#121722]'
+                    : 'opacity-75 hover:opacity-100 hover:bg-white/60 dark:hover:bg-[#111520]/60'
                 }`}
               >
-                <div
-                  role="checkbox"
-                  aria-checked={isSelected}
-                  aria-label={src.title}
-                  tabIndex={0}
-                  onClick={() => onToggleSource(src.id)}
-                  onKeyDown={(e) => {
-                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      onToggleSource(src.id);
-                    }
-                  }}
-                  className="px-3 py-2.5 flex items-start gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="mt-0.5 text-blue-600 dark:text-blue-400 shrink-0"
+                <div className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onToggleSource(src.id)}
+                    aria-label={isSelected ? `إلغاء تحديد ${src.title}` : `تحديد ${src.title}`}
+                    className="mt-0.5 shrink-0 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
                   >
                     {isSelected ? (
                       <CheckSquare className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                     ) : (
-                      <Square className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+                      <Square className="w-4 h-4" />
                     )}
-                  </span>
+                  </button>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate" title={src.fileName}>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onToggleSource(src.id)}
+                        className="text-right text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer"
+                        title={src.fileName}
+                      >
                         {src.title}
-                      </p>
+                      </button>
+
                       {src.origin === 'upload' && (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onRemoveUploadedSource(src.id);
-                          }}
-                          className="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-0.5 cursor-pointer"
-                          title="إزالة الملف المرفوع"
-                          aria-label={`إزالة الملف المرفوع ${src.title}`}
+                          onClick={() => onRemoveUploadedSource(src.id)}
+                          aria-label={`حذف ${src.title}`}
+                          className="text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0 cursor-pointer p-0.5"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
 
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1 tabular-nums">
-                      <span>
-                        {src.origin === 'batch'
-                          ? 'دفعة حالية'
-                          : src.origin === 'history'
-                          ? 'السجل المحفوظ'
-                          : 'مرفوع حديثاً'}
-                      </span>
-                      <span>·</span>
-                      <span>{formatBytes(src.fileSize)}</span>
-                      {src.totalPages > 0 && (
+                    {/* Metadata Line */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {isConverting ? (
+                        <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-medium">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>جاري التحويل...</span>
+                        </span>
+                      ) : src.status === 'ready' ? (
                         <>
-                          <span>·</span>
-                          <span>{src.totalPages} صفحة</span>
+                          <span>{src.totalPages} ص</span>
+                          {src.outlineCount > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>{src.outlineCount} قسم</span>
+                            </>
+                          )}
+                          {src.detectedYears.length > 0 && (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono text-slate-600 dark:text-slate-300">
+                                {src.detectedYears.slice(0, 3).join('، ')}
+                                {src.detectedYears.length > 3 ? '…' : ''}
+                              </span>
+                            </>
+                          )}
+                        </>
+                      ) : src.status === 'pending_conversion' ? (
+                        <span className="text-amber-700 dark:text-amber-400 font-medium">
+                          بانتظار التحويل
+                        </span>
+                      ) : (
+                        <span className="text-red-600 dark:text-red-400 font-medium truncate">
+                          {src.error || 'تعذر التحويل'}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Action Row */}
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {src.status === 'ready' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onPreviewSource(src.id)}
+                            className="text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>معاينة</span>
+                          </button>
+
+                          {src.outline.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleExpandOutline(src.id)}
+                              className={`text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer ${
+                                isExpanded || filterCount > 0
+                                  ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                                  : 'text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400'
+                              }`}
+                            >
+                              <ListTree className="w-3 h-3" />
+                              <span>
+                                الفهرس
+                                {filterCount > 0 ? ` (${filterCount})` : ''}
+                              </span>
+                            </button>
+                          )}
                         </>
                       )}
-                    </div>
 
-                    <div className="text-[10px] mt-1 flex flex-wrap items-center gap-1.5">
-                      {src.status === 'ready' && (
-                        <span className="text-emerald-700 dark:text-emerald-400 font-semibold">جاهز</span>
-                      )}
-                      {src.status === 'pending_conversion' && (
-                        <span className="text-amber-700 dark:text-amber-400 font-semibold">بانتظار التحويل الآلي</span>
-                      )}
-                      {src.status === 'converting' && (
-                        <span className="text-blue-700 dark:text-blue-400 font-semibold flex items-center gap-1">
-                          <RefreshCw className="w-3 h-3 animate-spin" />
-                          جاري التحويل...
-                        </span>
-                      )}
-                      {src.status === 'error' && (
-                        <span className="text-red-600 dark:text-red-400 font-semibold">{src.error || 'تعذر التحويل'}</span>
-                      )}
-                      {src.detectedYears.length > 0 && (
-                        <span className="text-slate-400 dark:text-slate-500 truncate tabular-nums">
-                          · سنوات: {src.detectedYears.slice(0, 3).join('، ')}
-                        </span>
-                      )}
-
-                      {src.status === 'ready' && src.outline.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleExpandOutline(src.id);
-                          }}
-                          className={`mr-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
-                            activeFilterCount > 0
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white dark:bg-[#1B202C] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#2A3142] hover:border-blue-400'
-                          }`}
-                          title="استعراض فهرس الدروس لتحديد أو استبعاد دروس معينة"
-                        >
-                          <ListTree className="w-3 h-3" />
-                          <span>
-                            الفهرس ({src.outline.length})
-                            {activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
-                          </span>
-                          {isOutlineOpen ? (
-                            <ChevronUp className="w-3 h-3" />
-                          ) : (
-                            <ChevronDown className="w-3 h-3" />
-                          )}
-                        </button>
-                      )}
+                      {(src.status === 'pending_conversion' || src.status === 'error') &&
+                        !isConverting &&
+                        src.file && (
+                          <button
+                            type="button"
+                            onClick={() => onConvertSingleSource(src.id)}
+                            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {src.status === 'error' ? (
+                              <>
+                                <RefreshCw className="w-3 h-3" />
+                                <span>إعادة المحاولة</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3 h-3" />
+                                <span>تحويل وفهرسة الآن</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                     </div>
                   </div>
                 </div>
 
-                {/* Interactive TOC Lesson / Chapter Filter Drawer */}
-                {isOutlineOpen && src.outline.length > 0 && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="mx-3 mb-2.5 p-2 rounded-lg bg-slate-50 dark:bg-[#10131C] border border-slate-200 dark:border-[#232938] space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 pb-1 border-b border-slate-200 dark:border-[#232938]">
-                      <span className="font-bold">انتقاء أو استبعاد الدروس:</span>
-                      {activeFilterCount > 0 && (
+                {/* Expandable Lesson / Outline Filter Tree */}
+                {isExpanded && src.outline.length > 0 && (
+                  <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-[#1E2433] space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>انتقاء أو استبعاد دروس محددة</span>
+                      {filterCount > 0 && (
                         <button
                           type="button"
                           onClick={() => onResetSourceUnitFilter(src.id)}
-                          className="text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+                          className="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                         >
                           إعادة ضبط
                         </button>
                       )}
                     </div>
-                    <div className="max-h-36 overflow-y-auto space-y-1">
-                      {src.outline.slice(0, 35).map((entry, idx) => {
+                    <div className="max-h-48 overflow-y-auto space-y-1 pl-0.5">
+                      {src.outline.slice(0, 40).map((entry, idx) => {
                         const isIncluded = unitFilter.includeUnits.includes(entry.heading);
                         const isExcluded = unitFilter.excludeUnits.includes(entry.heading);
                         return (
                           <div
-                            key={`${entry.heading}-${idx}`}
-                            className="flex items-center justify-between gap-1.5 text-[10px] py-0.5 border-b border-slate-100 dark:border-[#1E2433] last:border-0"
+                            key={`${src.id}-u-${idx}`}
+                            className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] ${
+                              isIncluded
+                                ? 'bg-emerald-50/80 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
+                                : isExcluded
+                                ? 'bg-red-50/70 dark:bg-red-500/10 text-red-700 dark:text-red-300 line-through'
+                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-[#191F2E]'
+                            }`}
                           >
-                            <span
-                              className={`truncate flex-1 ${
-                                isExcluded
-                                  ? 'line-through text-slate-400 dark:text-slate-600'
-                                  : isIncluded
-                                  ? 'font-bold text-blue-700 dark:text-blue-400'
-                                  : 'text-slate-700 dark:text-slate-300'
-                              }`}
-                              title={entry.heading}
-                            >
+                            <span className="truncate flex-1" title={entry.heading}>
                               {entry.heading}
-                              <span className="text-slate-400 dark:text-slate-500 mr-1 tabular-nums">
-                                (ص {entry.pageNumber})
-                              </span>
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => onToggleLessonUnitState(src.id, entry.heading, 'include')}
-                                className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                                onClick={() =>
+                                  onToggleLessonUnitState(src.id, entry.heading, 'include')
+                                }
+                                title="تضمين هذا القسم"
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                   isIncluded
                                     ? 'bg-emerald-600 text-white'
-                                    : 'bg-white dark:bg-[#1B202C] border border-slate-200 dark:border-[#2A3142] text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+                                    : 'border border-slate-200 dark:border-[#2A3142] text-slate-600 dark:text-slate-300 hover:border-emerald-500'
                                 }`}
-                                title="تضمين هذا الدرس"
-                                aria-label={`تضمين الدرس ${entry.heading}`}
                               >
-                                ✓
+                                تضمين
                               </button>
                               <button
                                 type="button"
-                                onClick={() => onToggleLessonUnitState(src.id, entry.heading, 'exclude')}
-                                className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                                onClick={() =>
+                                  onToggleLessonUnitState(src.id, entry.heading, 'exclude')
+                                }
+                                title="استبعاد هذا القسم"
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                   isExcluded
                                     ? 'bg-red-600 text-white'
-                                    : 'bg-white dark:bg-[#1B202C] border border-slate-200 dark:border-[#2A3142] text-slate-600 dark:text-slate-300 hover:border-red-400'
+                                    : 'border border-slate-200 dark:border-[#2A3142] text-slate-600 dark:text-slate-300 hover:border-red-500'
                                 }`}
-                                title="استبعاد هذا الدرس"
-                                aria-label={`استبعاد الدرس ${entry.heading}`}
                               >
-                                ✕
+                                استبعاد
                               </button>
                             </div>
                           </div>
@@ -392,66 +449,99 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
         )}
       </div>
 
-      {/* Organization Mode & Repetition Policy */}
-      <div className="p-3 border-t border-slate-200 dark:border-[#232938] bg-slate-50/70 dark:bg-[#171B26] space-y-3 shrink-0">
-        <div className="space-y-1">
-          <span className="block text-[11px] font-bold text-slate-800 dark:text-slate-200">
-            نمط الترتيب والهيكلة:
+      {/* Collapsible Compilation Rules Drawer */}
+      <div className="border-t border-slate-200/90 dark:border-[#1E2433] bg-white dark:bg-[#111520] shrink-0">
+        <button
+          type="button"
+          onClick={() => setSettingsExpanded((v) => !v)}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#171C2B] cursor-pointer transition-colors"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+            <span>إعدادات الهيكلة والترتيب</span>
+            {activeOverridesCount > 0 && (
+              <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400">
+                ({activeOverridesCount} مخصص)
+              </span>
+            )}
           </span>
-          <CustomSelect<OrganizationMode | 'auto'>
-            value={organizationModeOverride}
-            onChange={onChangeOrganizationMode}
-            options={ORGANIZATION_OPTIONS}
-            ariaLabel="نمط الترتيب والهيكلة"
-            menuPlacement="top"
-            size="sm"
-            className="w-full"
-          />
-        </div>
+          {settingsExpanded ? (
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          ) : (
+            <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+          )}
+        </button>
 
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
-            سياسة الأسئلة المتكررة:
-          </p>
-          <div className="space-y-1.5 text-[11px]">
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="repPolicy"
-                checked={repetitionPolicy === 'preserve_across_exams'}
-                onChange={() => onChangeRepetitionPolicy('preserve_across_exams')}
-                className="mt-0.5 accent-blue-600"
+        {settingsExpanded && (
+          <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-slate-100 dark:border-[#1E2433]">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                نمط الترتيب
+              </label>
+              <CustomSelect<OrganizationMode | 'auto'>
+                ariaLabel="نمط ترتيب التجميعة"
+                value={organizationModeOverride}
+                onChange={onChangeOrganizationMode}
+                size="sm"
+                options={ORGANIZATION_OPTIONS}
               />
-              <span className="text-slate-600 dark:text-slate-400 leading-snug">
-                <strong className="text-slate-900 dark:text-slate-100">حماية التكرار المفيد:</strong> إبقاء كل امتحان بسياقه دون حذف المشترك.
-              </span>
-            </label>
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="repPolicy"
-                checked={repetitionPolicy === 'preserve_with_frequency_note'}
-                onChange={() => onChangeRepetitionPolicy('preserve_with_frequency_note')}
-                className="mt-0.5 accent-blue-600"
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                موضع الإجابات
+              </label>
+              <CustomSelect<AnswersPlacementOverride>
+                ariaLabel="موضع الإجابات النموذجية"
+                value={answersPlacementOverride}
+                onChange={onChangeAnswersPlacement}
+                size="sm"
+                options={ANSWERS_PLACEMENT_OPTIONS}
               />
-              <span className="text-slate-600 dark:text-slate-400 leading-snug">
-                <strong className="text-slate-900 dark:text-slate-100">حماية مع التوثيق:</strong> الإبقاء مع تدوين سنوات الورود.
-              </span>
-            </label>
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="repPolicy"
-                checked={repetitionPolicy === 'deduplicate_bank'}
-                onChange={() => onChangeRepetitionPolicy('deduplicate_bank')}
-                className="mt-0.5 accent-blue-600"
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                سياسة الأسئلة المكررة
+              </label>
+              <CustomSelect<RepetitionPolicy>
+                ariaLabel="سياسة معالجة التكرار"
+                value={repetitionPolicy}
+                onChange={onChangeRepetitionPolicy}
+                size="sm"
+                options={REPETITION_POLICY_OPTIONS}
               />
-              <span className="text-slate-600 dark:text-slate-400 leading-snug">
-                <strong className="text-slate-900 dark:text-slate-100">بنك أسئلة موحد:</strong> دمج التكرار المتطابق وجمع المصادر تحته.
-              </span>
-            </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  توحيد الترقيم
+                </label>
+                <CustomSelect<TriStateToggle>
+                  ariaLabel="توحيد ترقيم الأسئلة"
+                  value={unifyQuestionNumberingOverride}
+                  onChange={onChangeUnifyNumbering}
+                  size="sm"
+                  options={TRI_STATE_TOGGLE_OPTIONS}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  فهرس تلقائي
+                </label>
+                <CustomSelect<TriStateToggle>
+                  ariaLabel="إدراج فهرس تلقائي"
+                  value={includeTocOverride}
+                  onChange={onChangeIncludeToc}
+                  size="sm"
+                  options={TRI_STATE_TOGGLE_OPTIONS}
+                />
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </aside>
   );

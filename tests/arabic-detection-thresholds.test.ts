@@ -222,8 +222,8 @@ describe('B. provenance: three rules, not one', () => {
         // Tatweel / Kashida abuse from OCR (excessive stretching like ســـــــــلام)
         [/ـ{2,}/g, "ـ"],
 
-        // Broken or orphaned Arabic diacritics / tashkeel floating on whitespace
-        [/\\s+([\\u064B-\\u065F\\u0670])/g, "$1"],
+        // Broken or orphaned Arabic diacritics / tashkeel floating on horizontal whitespace
+        [/[ \\t]+([\\u064B-\\u065F\\u0670])/g, "$1"],
 
         // Damaged quotes and brackets
         [/«\\s+/g, "«"],

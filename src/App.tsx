@@ -6,10 +6,10 @@ import { OutputViewer } from './components/OutputViewer';
 import { HistoryList } from './components/HistoryList';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { SmartCompilerWorkspace } from './components/SmartCompilerWorkspace';
+import { WordNumberingStudio } from './components/WordNumberingStudio';
 import { TeamAccessGate } from './components/TeamAccessGate';
 import { AdminConsolePage } from './components/AdminConsolePage';
 import { ServerJobsPanel } from './components/ServerJobsPanel';
-import { HistoryRecoveryBanner } from './components/HistoryRecoveryBanner';
 import { BatchQueuePanel } from './components/BatchQueuePanel';
 import {
   CONVERSION_DEFAULTS,
@@ -24,6 +24,7 @@ import { fetchServerJobDetail, fetchServerJobDocxBlob } from './api/serverJobsAp
 import { convertDocumentFile } from './utils/documentConverter';
 import {
   saveToHistory,
+  updateHistoryItem,
   getHistory,
   deleteFromHistory,
   clearHistory,
@@ -32,7 +33,16 @@ import {
   getBatchSession,
   markBatchItemDownloadedInSession,
 } from './utils/historyStorage';
-import { downloadDocx } from './utils/docxExporter';
+import { downloadDocx, type FontProfileId } from './utils/docxExporter';
+import {
+  isBlueprintDefaultExact,
+  loadSavedNumberingBlueprint,
+} from './utils/numberingBlueprintStorage';
+import {
+  applyNumberingBlueprintRequest,
+  base64ToDocxBlob,
+  fileToBase64,
+} from './api/docxNumberingApi';
 import { useTheme } from './utils/theme';
 import { useConnectionKeepAlive } from './utils/connectionKeepAlive';
 import { useTeamAuth } from './hooks/useTeamAuth';
@@ -40,11 +50,12 @@ import { useServerJobs } from './hooks/useServerJobs';
 import { useBatchQueue } from './hooks/useBatchQueue';
 import { useClientGovernance } from './hooks/useClientGovernance';
 import { AccessBlockedScreen } from './components/AccessBlockedScreen';
+import { syncBrowserHistoryNow } from './utils/historySyncHelper';
 import { AlertCircle, CheckCircle2, Info, AlertTriangle, X } from 'lucide-react';
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
-  const [activeView, setActiveView] = useState<'home' | 'viewer' | 'compiler'>('home');
+  const [activeView, setActiveView] = useState<'home' | 'viewer' | 'compiler' | 'numbering'>('home');
 
   const {
     isAdminMode,
@@ -116,6 +127,9 @@ export default function App() {
 
   const {
     serverJobs,
+    uploadingJobs,
+    isUploadingToServer,
+    isStreamConnected,
     hasActiveServerJobs,
     activeServerJobsCount,
     loadingServerJobId,
@@ -166,7 +180,6 @@ export default function App() {
     handleExportRemainingQueueManifest,
     handleResumeRemainingBatch,
     handleRestoreSavedHistoryToBatch,
-    handleDownloadAllHistoryZip,
     handleRetryBatchItem,
     handleRetryFileSelected,
     handleRetryAllFailed,
@@ -195,6 +208,12 @@ export default function App() {
     }
     void initStorageAndSession();
   }, [hydrateFromPersistence]);
+
+  // Backfill historical browser conversions (IndexedDB + batch_sessions) once per record
+  useEffect(() => {
+    if (!isTeamAccessAllowed) return;
+    void syncBrowserHistoryNow(false);
+  }, [isTeamAccessAllowed, savedItems.length]);
 
   // Prevent accidental page refresh when there are ongoing processes or uploaded files in queue
   useEffect(() => {
@@ -381,6 +400,8 @@ export default function App() {
 
       if (data.result) {
         setConversionResult(data.result);
+        const matchingSaved = savedItems.find((s) => s.fileName === job.fileName);
+        setActiveSavedId(matchingSaved?.id || null);
         setActiveView('viewer');
       } else if (data.partialMarkdown && String(data.partialMarkdown).trim()) {
         const isAr = (String(data.partialMarkdown).match(/[\u0600-\u06FF]/g) || []).length > 20;
@@ -402,6 +423,7 @@ export default function App() {
           isAutoAudited: false,
         };
         setConversionResult(partialRes);
+        setActiveSavedId(null);
         setActiveView('viewer');
       } else {
         setErrorMessage('لا تتوفر صفحات منجزة للمعاينة في هذه المهمة بعد.');
@@ -413,13 +435,30 @@ export default function App() {
     }
   };
 
-  const handleDownloadServerJobDocx = async (job: ServerJobMeta) => {
+  const handleDownloadServerJobDocx = async (
+    job: ServerJobMeta,
+    fontProfile: FontProfileId = 'bilingual_publication'
+  ) => {
     setLoadingServerJobId(job.id);
     setErrorMessage(null);
     try {
-      const blob = await fetchServerJobDocxBlob(job.id);
+      let blob = await fetchServerJobDocxBlob(job.id, fontProfile);
       const baseName = (job.title || job.fileName).replace(/\.[^/.]+$/, '').replace(/[\\/:*?"<>|]/g, '_');
       const finalFileName = `${baseName}.docx`;
+
+      // Honor user's saved pre-conversion numbering rules automatically if configured
+      const savedBp = loadSavedNumberingBlueprint();
+      if (!isBlueprintDefaultExact(savedBp)) {
+        const docxBase64 = await fileToBase64(blob);
+        const applied = await applyNumberingBlueprintRequest({
+          fileBase64: docxBase64,
+          fileName: finalFileName,
+          blueprint: savedBp,
+          fontProfile,
+        });
+        blob = base64ToDocxBlob(applied.docxBase64);
+      }
+
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -444,11 +483,14 @@ export default function App() {
     try {
       const isRtl = res.textDirection === 'rtl' || Boolean(res.hasArabicText);
       const baseName = fileName.replace(/\.[^/.]+$/, '');
+      const savedBp = loadSavedNumberingBlueprint();
       await downloadDocx(
         {
           title: res.title || baseName,
           markdown: res.markdown || res.plainText || '',
           isRtl,
+          numberingMode: savedBp.presetId === 'strip_all' ? 'strip_all' : 'preserve_source',
+          numberingBlueprint: !isBlueprintDefaultExact(savedBp) ? savedBp : undefined,
         },
         `${baseName}.docx`
       );
@@ -494,11 +536,9 @@ export default function App() {
   };
 
   const handleClearAllHistory = async () => {
-    if (window.confirm('هل أنت متأكد من رغبتك في مسح كافة الملفات المحفوظة من السجل؟')) {
-      await clearHistory();
-      setActiveSavedId(null);
-      await refreshHistoryList();
-    }
+    await clearHistory();
+    setActiveSavedId(null);
+    await refreshHistoryList();
   };
 
   const handleMarkDownloaded = async (id: string) => {
@@ -589,6 +629,10 @@ export default function App() {
             : undefined
         }
         isShowingSmartCompiler={activeView === 'compiler'}
+        onOpenNumberingStudio={() =>
+          setActiveView(activeView === 'numbering' ? 'home' : 'numbering')
+        }
+        isShowingNumberingStudio={activeView === 'numbering'}
         theme={theme}
         onToggleTheme={toggleTheme}
         activeServerJobsCount={activeServerJobsCount}
@@ -725,15 +769,40 @@ export default function App() {
           />
         )}
 
+        {/* State 1.8: Word (.docx) Numbering Stripper & PDF Exact Synchronizer Studio */}
+        {!isAdminMode && !isProcessing && activeView === 'numbering' && (
+          <WordNumberingStudio
+            savedItems={savedItems}
+            initialConversion={conversionResult}
+            onNotify={notify}
+          />
+        )}
+
         {/* State 2: Conversion Results */}
         {!isAdminMode && !isProcessing && activeView === 'viewer' && conversionResult && (
           <OutputViewer
             result={conversionResult}
             onUpdateResult={(updated) => {
               setConversionResult(updated);
+              void (async () => {
+                if (activeSavedId) {
+                  await updateHistoryItem(activeSavedId, updated);
+                  await refreshHistoryList();
+                } else {
+                  const saved = await saveToHistory(
+                    updated,
+                    updated.fileName || `${updated.title || 'document'}.pdf`,
+                    updated.fileSize,
+                    updated.totalPages || 1
+                  );
+                  setActiveSavedId(saved.id);
+                  await refreshHistoryList();
+                }
+              })();
             }}
             onDownloadSuccess={handleDownloadSuccess}
             onBackToBatch={() => setActiveView('home')}
+            onOpenNumberingStudio={() => setActiveView('numbering')}
             batchCount={
               (batchQueue?.filter((b) => b.status === 'done').length || 0) +
               serverJobs.filter((j) => j.status === 'completed').length
@@ -744,47 +813,29 @@ export default function App() {
         {/* State 3: Home View */}
         {!isAdminMode && !isProcessing && activeView === 'home' && (
           <div className="space-y-6">
-            <div className="text-center space-y-1.5 max-w-xl mx-auto">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
+            <div className="text-center space-y-2 max-w-xl mx-auto">
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                 تحويل وتفريغ المستندات إلى Word
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
                 استخراج عالي الدقة لملفات PDF والصور إلى مستندات Word منسقة — يستمر في الخلفية على الخادم دون انقطاع
               </p>
             </div>
 
             <ServerJobsPanel
               serverJobs={serverJobs}
+              uploadingJobs={uploadingJobs}
               hasActiveServerJobs={hasActiveServerJobs}
+              isStreamConnected={isStreamConnected}
               loadingServerJobId={loadingServerJobId}
               onRefresh={() => void fetchServerJobs()}
               onClearFinished={() => void handleClearFinishedServerJobs()}
-              onDownloadDocx={(job) => void handleDownloadServerJobDocx(job)}
+              onDownloadDocx={(job, fontProfile) => void handleDownloadServerJobDocx(job, fontProfile)}
               onOpenResult={(job) => void handleOpenServerJobResult(job)}
               onPause={(jobId) => void handlePauseServerJob(jobId)}
               onResume={(jobId) => void handleResumeServerJob(jobId)}
               onDelete={(jobId) => void handleDeleteServerJob(jobId)}
             />
-
-            {(!batchQueue || batchQueue.length === 0) && (
-              <HistoryRecoveryBanner
-                savedCount={savedItems.length}
-                onRestoreToBatch={() => {
-                  handleRestoreSavedHistoryToBatch(savedItems);
-                  setActiveView('home');
-                }}
-                onDownloadAllZip={() => void handleDownloadAllHistoryZip(savedItems)}
-              />
-            )}
-
-            {serverJobs.length > 0 && (
-              <Dropzone
-                onStartConversion={handleStartConversion}
-                isProcessing={isProcessing}
-                conversionsBlockedMessage={conversionsBlockedMessage}
-                maxFileSizeMb={clientPolicy?.globalLimits?.maxFileSizeMb}
-              />
-            )}
 
             {batchQueue && batchQueue.length > 0 ? (
               <BatchQueuePanel
@@ -821,14 +872,14 @@ export default function App() {
                 onRetryBatchItem={(itemId) => void handleRetryBatchItem(itemId)}
               />
             ) : (
-              serverJobs.length === 0 && (
-                <Dropzone
-                  onStartConversion={handleStartConversion}
-                  isProcessing={isProcessing}
-                  conversionsBlockedMessage={conversionsBlockedMessage}
-                  maxFileSizeMb={clientPolicy?.globalLimits?.maxFileSizeMb}
-                />
-              )
+              <Dropzone
+                onStartConversion={handleStartConversion}
+                isProcessing={isProcessing}
+                isUploadingToServer={isUploadingToServer}
+                conversionsBlockedMessage={conversionsBlockedMessage}
+                maxFileSizeMb={clientPolicy?.globalLimits?.maxFileSizeMb}
+                onOpenNumberingStudio={() => setActiveView('numbering')}
+              />
             )}
 
             <HistoryList

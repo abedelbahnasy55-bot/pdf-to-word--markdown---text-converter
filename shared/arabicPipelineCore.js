@@ -60,8 +60,8 @@ const DAMAGED_OCR_REPLACEMENTS = [
   // Excessive kashida / stretching
   [/ـ{2,}/g, 'ـ'],
 
-  // Orphaned Arabic diacritics floating on whitespace
-  [/\s+([\u064B-\u065F\u0670])/g, '$1'],
+  // Orphaned Arabic diacritics floating on horizontal whitespace (never delete newlines after ---PAGE_BREAK---)
+  [/[ \t]+([\u064B-\u065F\u0670])/g, '$1'],
 
   // Spacing inside quotes & brackets
   [/«\s+/g, '«'],
@@ -110,6 +110,229 @@ export function isRightToLeftTextCore(text) {
 export function containsArabicCore(text) {
   if (!text) return false;
   return ARABIC_LETTER.test(text);
+}
+
+const POETRY_NON_VERSE_PREFIX_RE =
+  /^(?:س\s*[٠-٩\d]*[:.\-)–—]|ج\s*[٠-٩\d]*[:.\-)–—]|السؤال\b|أكمل\b|اختر\b|علل\b|بم\b|ما\s|اذكر\b|وضح\b|بين\b|ضع\b|صوب\b|أعرب\b|استخرج\b|هات\b|قارن\b|تخير\b|أجب\b|قال\s+(?:تعالى|الله|رسول|النبي|الشاعر))/;
+
+/**
+ * Single authoritative two-hemistich Arabic poetry couplet parser shared by
+ * EditorialMarkdownRenderer (web preview) and typographyDocxCore (Word export).
+ *
+ * Supports:
+ * - Explicit dividers: `***`, `◈`, `❖`, `❀`, `✦`
+ * - Bolded couplets: `**صدر البيت   ***   عجز البيت**`
+ * - Optional leading verse numbers: `١- صدر البيت   ***   عجز البيت`, `(١) ...`
+ * - Classical dotted/dash/slash dividers (` ... `, ` .. `, ` — `, ` / `) when both
+ *   sides are genuine Arabic hemistichs (strictly excluding questions, Quran, blanks, and prose)
+ * - Wide tab or 5+ space hemistich separation
+ */
+export function parseArabicPoetryLineCore(rawLine) {
+  if (!rawLine || typeof rawLine !== 'string') return null;
+  const line = rawLine.trim();
+  if (
+    !line ||
+    line.startsWith('#') ||
+    line.startsWith('>') ||
+    line.startsWith('|') ||
+    line.startsWith('```') ||
+    /^(\*{3,}|-{3,}|_{3,})$/.test(line)
+  ) {
+    return null;
+  }
+
+  let text = line;
+  let wrappedBold = false;
+  if (/^\*\*[^*]/.test(line) && /[^*]\*\*$/.test(line)) {
+    text = line.slice(2, -2).trim();
+    wrappedBold = true;
+  }
+
+  // Extract optional leading verse number (`١- `, `1. `, `(١) `, `[٢] `)
+  let verseNumber = '';
+  let body = text;
+  const verseNumMatch = text.match(
+    /^((?:\(\s*[٠-٩\d]{1,3}\s*\)|\[\s*[٠-٩\d]{1,3}\s*\]|[٠-٩\d]{1,3}[.\-)–—]))\s+(.+)$/
+  );
+  if (verseNumMatch) {
+    verseNumber = verseNumMatch[1].trim();
+    body = verseNumMatch[2].trim();
+    if (!wrappedBold && /^\*\*[^*]/.test(body) && /[^*]\*\*$/.test(body)) {
+      body = body.slice(2, -2).trim();
+      wrappedBold = true;
+    }
+  }
+
+  // 1. Explicit ornamental / triple-asterisk dividers (`***`, `◈`, `❖`, `❀`, `✦`)
+  const explicitMatch = body.match(
+    /^([^\n|]{3,240}?)\s+(\*\*\*|◈|❖|❀|✦)\s+([^\n|]{3,240}?)$/
+  );
+  if (
+    explicitMatch &&
+    ARABIC_LETTER.test(explicitMatch[1]) &&
+    ARABIC_LETTER.test(explicitMatch[3]) &&
+    !(!wrappedBold && /^[-*+]\s+/.test(body) && /\*/.test(explicitMatch[1] + explicitMatch[3]))
+  ) {
+    const rightRaw = explicitMatch[1].trim();
+    const leftRaw = explicitMatch[3].trim();
+    return {
+      right: wrappedBold ? `**${rightRaw}**` : rightRaw,
+      divider: explicitMatch[2],
+      left: wrappedBold ? `**${leftRaw}**` : leftRaw,
+      ...(verseNumber ? { verseNumber } : {}),
+    };
+  }
+
+  // 2. Classical book separators (` ... `, ` .. `, ` — `, ` / `) with strict anti-prose & anti-header guards
+  const POETRY_METADATA_OR_HEADER_RE =
+    /(?:الامتحان|امتحان|اختبار|بوكليت|الدور\s+(?:الأول|الثاني)|القسم\s+(?:الأدبي|العلمي)|الشهادة\s+(?:الثانوية|الإعدادية|الابتدائية)|الثانوية\s+الأزهرية|الزمان|ساعتان|نموذج\s+(?:إجابة|امتحان|اختبار)|إجابات|مراجعة\s+نهائية|الفصل\s+الدراسي|الصف\s+(?:الأول|الثاني|الثالث)|أدب\s+ونصوص|نصوص\s+ومطالعة|التجريبي)/;
+  const POETRY_PROSE_FILL_BLANK_START_RE =
+    /^(?:شارك|يعد|تعد|يُعد|تُعد|يعتبر|تعتبر|حاول|انتقل|أطلق|لقب|اتخذ|كان\s+الشاعر|تأثر|اهتم|تطورت|أصلح|من\s+(?:أمثلة|خصائص|أبرز|أهم|أشهر|سمات|مظاهر|عوامل|أسباب)|الغرض\s+من|قائل\s+البيت|استعار|تأسست|أنشئت|نشأت|بدأت|ازدهر|ازدهرت|ألف|ولد|توفي|المراد\s+ب|معنى\s+كلمة|مضاد\s+كلمة|جمع\s+كلمة|مفرد\s+كلمة|في\s+قوله|علاقة\s+قوله|نوع\s+الأسلوب|الخيال\s+في|المحسن\s+البديعي)\b/;
+  const POETRY_YEAR_RE = /(?:[١٢][٠-٩]{3}\s*[مهـ]|(?:19|20)\d{2}\s*[مهـ]?)/;
+  const DANGLING_PREPOSITION_END_RE =
+    /(?:^|\s)(?:إلى|في|من|عن|على|مع|بين|نحو|حول|عند|منذ|حتى|بـ|لـ)$/;
+
+  if (
+    !line.startsWith('-') &&
+    !line.startsWith('*') &&
+    !line.startsWith('+') &&
+    !POETRY_NON_VERSE_PREFIX_RE.test(body) &&
+    !POETRY_METADATA_OR_HEADER_RE.test(body) &&
+    !POETRY_PROSE_FILL_BLANK_START_RE.test(body) &&
+    !POETRY_YEAR_RE.test(body) &&
+    !/:/.test(body) &&
+    !/[؟?]$/.test(body) &&
+    !/[﴿﴾$`()\[\]«»"“”0-9٠-٩]|https?:\/\//.test(body)
+  ) {
+    const softMatch = body.match(
+      /^([\u0600-\u06FF<][^|\n]{7,120}?)[ \t]+(\.{2,3}|—|\/)[ \t]+([\u0600-\u06FF<][^|\n]{7,120}?)$/
+    );
+    if (softMatch) {
+      const rightSide = softMatch[1].trim();
+      const dividerToken = softMatch[2];
+      const leftSide = softMatch[3].trim();
+      const hasSecondaryDivider =
+        /\.{2,}|—|[ \t]+\/[ \t]+/.test(rightSide) ||
+        /\.{2,}|—|[ \t]+\/[ \t]+/.test(leftSide);
+      const isEllipsisDivider = dividerToken === '..' || dividerToken === '...';
+      const rightNoDiac = rightSide.replace(/[\u064B-\u065F\u0670]/g, '');
+      const leftNoDiac = leftSide.replace(/[\u064B-\u065F\u0670]/g, '');
+      const rightArabicWords = (rightNoDiac.match(/[\u0621-\u064A]{2,}/g) || []).length;
+      const leftArabicWords = (leftNoDiac.match(/[\u0621-\u064A]{2,}/g) || []).length;
+      const balancedLengthRatio =
+        Math.max(rightNoDiac.length, leftNoDiac.length) /
+        Math.max(1, Math.min(rightNoDiac.length, leftNoDiac.length));
+      // Both hemistichs must be balanced multi-word Arabic verses, never exam headers or fill-in-blanks
+      if (
+        !hasSecondaryDivider &&
+        !(isEllipsisDivider && (/\.\s*$/.test(leftSide) || DANGLING_PREPOSITION_END_RE.test(rightNoDiac))) &&
+        rightArabicWords >= 2 &&
+        leftArabicWords >= 2 &&
+        rightNoDiac.length >= 12 &&
+        leftNoDiac.length >= 12 &&
+        balancedLengthRatio <= 2.15 &&
+        !/\.{4,}|_{3,}/.test(body) &&
+        !/[،؛.]\s*$/.test(rightSide)
+      ) {
+        return {
+          right: wrappedBold ? `**${rightSide}**` : rightSide,
+          divider: '✦',
+          left: wrappedBold ? `**${leftSide}**` : leftSide,
+          ...(verseNumber ? { verseNumber } : {}),
+        };
+      }
+    }
+  }
+
+  // 3. Wide tab or 5+ space hemistich separation
+  if (
+    !/^[-*+>]/.test(body) &&
+    !/^[سج]\s*[٠-٩\d]*[:.\-)]/.test(body) &&
+    !(verseNumber === '' && /^[\d٠-٩]/.test(line))
+  ) {
+    const spacedMatch = body.match(
+      /^([\u0600-\u06FF][^\t]{5,200}?)(?:\t|\s{5,})([\u0600-\u06FF].{5,200})$/
+    );
+    if (spacedMatch) {
+      const rightRaw = spacedMatch[1].trim();
+      const leftRaw = spacedMatch[2].trim();
+      return {
+        right: wrappedBold ? `**${rightRaw}**` : rightRaw,
+        divider: '',
+        left: wrappedBold ? `**${leftRaw}**` : leftRaw,
+        ...(verseNumber ? { verseNumber } : {}),
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Normalizes Arabic & bilingual brackets, guillemets («...»), parentheses ((...)) / (...),
+ * square brackets [...], ornamental Quranic brackets ﴿...﴾, and BiDi punctuation spacing.
+ *
+ * Strictly protects fenced code blocks, inline code, URLs, Markdown links, HTML tags,
+ * KaTeX math ($...$ / $$...$$), and Markdown tables so STEM/code syntax is NEVER corrupted.
+ */
+export function normalizeBracketsAndPunctuationCore(markdown) {
+  if (!markdown || typeof markdown !== 'string') return markdown || '';
+
+  const held = [];
+  const hold = (seg) => {
+    const token = `__BRACKET_HOLD_${held.length}__`;
+    held.push(seg);
+    return token;
+  };
+
+  let text = markdown.replace(
+    /(```[\s\S]*?```|\$\$[\s\S]*?\$\$|(?<!\$)\$(?!\$)[^\$\n]+?\$(?!\$)|`[^`\n]+`|<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?>|https?:\/\/[^\s)]+|\[[^\]]+\]\([^)]+\)|\[\^[^\]]+\]|\[[ xX]\])/g,
+    (m) => hold(m)
+  );
+
+  // 1. Repair mismatched ornamental Quranic brackets around Arabic text: `﴿... )` or `( ...﴾`
+  text = text.replace(/﴿([^﴾\n()]{3,260}?)\)/g, (full, inner) =>
+    ARABIC_LETTER.test(inner) ? `﴿${inner.trim()}﴾` : full
+  );
+  text = text.replace(/\(([^()\n﴿﴾]{3,260}?)﴾/g, (full, inner) =>
+    ARABIC_LETTER.test(inner) ? `﴿${inner.trim()}﴾` : full
+  );
+
+  // 2. Guarded `{...}` -> `﴿...﴾` strictly for Arabic Quranic/citation text (never math/code/JSON)
+  text = text.replace(/(?<!\\)\{([^{}\n$\\=;":]{3,260})\}/g, (full, inner) => {
+    if (!ARABIC_LETTER.test(inner)) return full;
+    if (/[A-Za-z0-9_]+\s*[:=]/.test(inner)) return full;
+    return `﴿${inner.trim()}﴾`;
+  });
+
+  // 3. Remove extraneous inner spaces inside brackets, guillemets, and ornamental brackets
+  text = text
+    .replace(/«[ \t]+/g, '«')
+    .replace(/[ \t]+»/g, '»')
+    .replace(/﴿[ \t]+/g, '﴿')
+    .replace(/[ \t]+﴾/g, '﴾')
+    .replace(/\(\([ \t]+/g, '((')
+    .replace(/[ \t]+\)\)/g, '))')
+    .replace(/\([ \t]+(?=[^\s)])/g, '(')
+    .replace(/(?<=[^\s(])[ \t]+\)/g, ')')
+    .replace(/\[[ \t]+(?=[^\s\]])/g, '[')
+    .replace(/(?<=[^\s\[])[ \t]+\]/g, ']');
+
+  // 4. Restore missing outer space between Arabic words and opening/closing brackets
+  text = text
+    .replace(/([\u0621-\u064A\u0671-\u06D3])([«﴿])/g, '$1 $2')
+    .replace(/([»﴾])([\u0621-\u064A\u0671-\u06D3])/g, '$1 $2')
+    .replace(/([\u0621-\u064A\u0671-\u06D3])\((?=[\u0621-\u064A\u0671-\u06D3\d٠-٩])/g, '$1 (')
+    .replace(/\)([\u0621-\u064A\u0671-\u06D3])/g, ') $1');
+
+  // 5. Remove stray spaces before Arabic punctuation (never touching ellipsis `...`, tables, or horizontal rules)
+  text = text
+    .replace(/([\u0621-\u064A\u0671-\u06D3\u064B-\u065F\u0670»﴾)\]])[ \t]+([،؛؟!:])/g, '$1$2')
+    .replace(/([\u0621-\u064A\u0671-\u06D3\u064B-\u065F\u0670»﴾)])[ \t]+\.(?!\.)/g, '$1.')
+    // Ensure a single space after Arabic comma/semicolon/question mark when directly touching text or opening bracket
+    .replace(/([،؛؟])(?=[\u0621-\u064A\u0671-\u06D3«(﴿])/g, '$1 ');
+
+  return text.replace(/__BRACKET_HOLD_(\d+)__/g, (_, i) => held[Number(i)] || '');
 }
 
 /**
@@ -199,22 +422,30 @@ export function pruneRunningHeadersCore(markdown) {
 }
 
 /**
- * Expands glued multi-choice lines (-1 ... -2 ... or (أ) ... (ب) ...) into discrete list lines.
+ * Expands glued multi-choice lines (-1 ... -2 ..., أ- ... ب- ... ج- ... د- ..., or (أ) ... (ب) ...)
+ * vertically onto discrete lines in exact order.
  */
 export function explodeMultipleChoicesCore(text) {
   if (!text) return '';
   const lines = text.split('\n');
   const result = [];
   const multiChoicePattern =
-    /(?:^|(?<=[\s.،]))(?:-([٠-٩\d]{1,2})|([٠-٩\d]{1,2})-|\(([\u0621-\u064Aa-zA-Z\d٠-٩]{1,2})\))\s+/g;
+    /(?:^|(?<=[\s.،؟:()]))(?:[\u2460-\u2473\u2776-\u2793]\s*|-[٠-٩\d]{1,2}\s+|[٠-٩\d]{1,2}[-\)–—]\s+|\(\s*(?:هـ|[أابجدهوزحط]|[٠-٩\d]{1,2}|[a-dA-D])\s*\)\s*|(?:هـ|[أابجدهوزحط])(?:\s*[-\)–—]|\s+[-–—])\s+|[a-dA-D][-\)–—]\s+)/g;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
-    if (line.startsWith('|') || line.startsWith('#')) {
+    if (line.startsWith('|') || line.startsWith('#') || /\*\*\*/.test(line)) {
       result.push(rawLine);
       continue;
     }
-    const matches = [...line.matchAll(multiChoicePattern)];
+    const quranSpans = [];
+    for (const qm of line.matchAll(/﴿[^﴾\n]+﴾/g)) {
+      quranSpans.push([qm.index || 0, (qm.index || 0) + qm[0].length]);
+    }
+    const isInsideQuran = (idx) => quranSpans.some(([s, e]) => idx >= s && idx < e);
+    const matches = [...line.matchAll(multiChoicePattern)].filter(
+      (m) => !isInsideQuran(m.index || 0)
+    );
     if (matches.length >= 2) {
       let remaining = line;
       const pieces = [];
@@ -226,13 +457,240 @@ export function explodeMultipleChoicesCore(text) {
       }
       if (remaining) result.push(remaining);
       for (const p of pieces) {
-        if (p) result.push(`- ${p.replace(/^[-–—]\s*/, '')}`);
+        if (!p) continue;
+        // Preserve `- 1 ...` style specifically for legacy hyphen-prefixed numbers (`-1 ...`)
+        if (/^-\s*[٠-٩\d]{1,2}\b/.test(p)) {
+          result.push(`- ${p.replace(/^[-–—]\s*/, '')}`);
+        } else {
+          result.push(p);
+        }
       }
     } else {
       result.push(rawLine);
     }
   }
   return result.join('\n');
+}
+
+const ARABIC_ORDINAL_WORDS =
+  '(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي\\s+عشر|الثاني\\s+عشر|الثالث\\s+عشر|الرابع\\s+عشر|الخامس\\s+عشر|السادس\\s+عشر|السابع\\s+عشر|الثامن\\s+عشر|التاسع\\s+عشر|العشرون|العشرين)';
+
+/**
+ * Strips all leading numbering prefixes from Markdown lines cleanly while preserving
+ * headings, tables, Quranic verses (`﴿...﴾`), underlines (`<u>...</u>`), KaTeX math,
+ * fenced code blocks, and page breaks.
+ */
+export function stripMarkdownNumberingCore(markdown, options = {}) {
+  if (!markdown || typeof markdown !== 'string') return markdown || '';
+  const {
+    stripQuestionLabels = true,
+    stripNumericLists = true,
+    stripLetteredChoices = true,
+    stripCircledNumbers = true,
+    stripBullets = true,
+  } = options;
+
+  const lines = markdown.split('\n');
+  const out = [];
+  let inCodeFence = false;
+
+  const qLabelRe = new RegExp(
+    `^((?:\\*\\*)?)(?:\\[\\s*السؤال\\s+(?:${ARABIC_ORDINAL_WORDS}|[٠-٩\\d]+)\\s*\\]\\s*[:.\\-–—]?|(?:س|ج)\\s*[:.]?\\s*[٠-٩\\d]{1,3}\\s*[:.\\-)–—/]|(?:س|ج)\\s*[:.]\\s*[٠-٩\\d]{1,3}(?=[ \\t\\u00A0]+|$)|سؤال\\s*[٠-٩\\d]{1,3}\\s*[:.\\-)–—]|السؤال\\s+(?:${ARABIC_ORDINAL_WORDS}|[٠-٩\\d]+)\\s*[:.\\-–—]?)(?:\\*\\*)?[ \\t\\u00A0]*`
+  );
+  const ordinalLeadRe = /^(?:\*\*)?(?:أولاً|أولًا|أولا|ثانياً|ثانيًا|ثانيا|ثالثاً|ثالثًا|ثالثا|رابعاً|رابعًا|رابعا|خامساً|خامسًا|خامسا|سادساً|سادسًا|سادسا|سابعاً|سابعًا|سابعا|ثامناً|ثامنًا|ثامنا|تاسعاً|تاسعًا|تاسعا|عاشراً|عاشرًا|عاشرا)\s*[:.\-)–—][ \t\u00A0]*(?:\*\*)?/;
+  const numericListRe = /^(?:\*\*)?(?:\(\s*[٠-٩\d]{1,3}\s*\)|\)\s*[٠-٩\d]{1,3}\s*\(|\[\s*[٠-٩\d]{1,3}\s*\]|[-–—]\s*[٠-٩\d]{1,3}|[٠-٩\d]{1,3}(?:\.[٠-٩\d]{1,2})*\s*[.\-)–—:/\]])(?:\*\*)?[ \t\u00A0]+/;
+  const letterChoiceRe = /^(?:\*\*)?(?:\(\s*(?:هـ|[أابجدهوزحطي]|[a-hA-H])\s*\)|\)\s*(?:هـ|[أابجدهوزحطي])\s*\(|(?:هـ|[أابجدهوزحطي])\s*[)\-–—.:/]|[a-hA-H][)\-–—.])(?:\*\*)?[ \t\u00A0]+/;
+  const circledNumRe = /^[\u2460-\u2473\u2776-\u2793][ \t\u00A0]*/;
+  const bulletRe = /^[-*+•▪◦●○❖◈◆◇■□▸►◄✦➢➤][ \t\u00A0]+/;
+  const bidiRe = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.replace(bidiRe, '').trim();
+    if (trimmed.startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      out.push(rawLine);
+      continue;
+    }
+    if (
+      inCodeFence ||
+      !trimmed ||
+      trimmed.startsWith('|') ||
+      trimmed === '---PAGE_BREAK---' ||
+      /^(\*{3,}|-{3,}|_{3,})$/.test(trimmed) ||
+      /^[-–—]\s*[٠-٩\d]{1,4}\s*[-–—]\s*$/.test(trimmed) ||
+      /^﴿[^﴾]+﴾\s*$/.test(trimmed)
+    ) {
+      out.push(rawLine);
+      continue;
+    }
+
+    let line = trimmed;
+    const headingMatch = line.match(/^(#{1,6}\s+)(.*)$/);
+    const headingPrefix = headingMatch ? headingMatch[1] : '';
+    if (headingPrefix) {
+      line = headingMatch[2];
+    }
+
+    // Apply stripping iteratively up to 4 levels (e.g. `س١: ١- أ) ...`)
+    for (let pass = 0; pass < 4; pass++) {
+      const before = line;
+      if (stripQuestionLabels && qLabelRe.test(line)) {
+        const replaced = line.replace(qLabelRe, '').replace(/^\*\*\s*$/, '').trim();
+        line = replaced;
+      } else if (stripQuestionLabels && ordinalLeadRe.test(line)) {
+        line = line.replace(ordinalLeadRe, '').trim();
+      } else if (stripCircledNumbers && circledNumRe.test(line)) {
+        line = line.replace(circledNumRe, '').trim();
+      } else if (stripNumericLists && numericListRe.test(line)) {
+        line = line.replace(numericListRe, '').trim();
+      } else if (stripLetteredChoices && letterChoiceRe.test(line)) {
+        line = line.replace(letterChoiceRe, '').trim();
+      } else if (stripBullets && bulletRe.test(line)) {
+        line = line.replace(bulletRe, '').trim();
+      }
+      if (line === before) break;
+    }
+
+    // Clean orphaned bold markers left if only prefix was bolded
+    line = line.replace(/^\*\*\s*\*\*$/, '').trim();
+    if (!line) {
+      // Drop lines that were solely an invented standalone prefix (e.g. `س٥:`)
+      continue;
+    }
+
+    out.push(`${headingPrefix}${line}`);
+  }
+
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/**
+ * Normalizes Literature, Grammar & Exam formatting across OCR and digital PDFs:
+ * 1) Strips erroneous ### / #### heading prefixes from ordinary numbered questions/sub-items
+ * 2) Splits inline speaker prompts glued to poetry couplets (`أ ) قال الشاعر:  صدر البيت  ***  عجز البيت`)
+ * 3) Removes parentheses/brackets around Quranic ayah numbers so verse digits stand bare (e.g. `١` not `(١)`)
+ * 4) Inserts `---PAGE_BREAK---` before mid-document new exam headers so each exam starts on a new page
+ * 5) Ensures a blank line before every distinct main question (`[السؤال الثالث]:`, `السؤال ...`, `س١:`)
+ */
+export function normalizeExamPoetryAndAyahFormattingCore(markdown) {
+  if (!markdown || typeof markdown !== 'string') return markdown || '';
+
+  let text = markdown;
+
+  // 1. De-inflate ## / ### / #### headings accidentally attached to numbered questions, compound ordinals, or lettered items
+  const deinflateRe = new RegExp(
+    `^#{2,4}[ \\t]+(?:\\*\\*)?((?:س\\s*[٠-٩\\d]+[:.\\-)–—]?|سؤال\\s*[٠-٩\\d]*:|\\[\\s*السؤال\\s+(?:${ARABIC_ORDINAL_WORDS}|[٠-٩\\d]+)\\s*\\][:.:\\-–—]?|(?:السؤال\\s+)?${ARABIC_ORDINAL_WORDS}[:.\\-)–—]?|السؤال\\s+[٠-٩\\d]+|\\([٠-٩\\dأ-ي]{1,3}\\)|[٠-٩\\d]+[.\\-)–—]|[أابجدهوزحط]\\s*[.\\-)–—])[ \\t]+.+?)(?:\\*\\*)?$`,
+    'gm'
+  );
+  text = text.replace(deinflateRe, '$1');
+
+  // 1b. Split speaker intro glued directly to a 2-hemistich poetry couplet on the same line
+  //     e.g. `أ ) قال الشاعر:   ترب الفتى حتى إذا تم أمره   ***   دهته كما رب البهيمة جازر`
+  text = text.replace(
+    /^((?:\(?[أابجدهوزحط]\)?\s*[)\-–—.]?\s*)?(?:قال|يقول)\s+الشاعر\s*:)[ \t]+(.+\s+(?:\*\*\*|◈|❖|❀|✦)\s+.+)$/gm,
+    '$1\n$2'
+  );
+
+  // 2. Unwrap brackets around Quranic ayah numbers (supports both single-line and multi-line ﴿...﴾):
+  //    - Ornate end-of-ayah mark ۝(١) or ۝١ -> bare space + digits
+  text = text.replace(/\u06DD\s*(?:\(\s*([٠-٩\d]{1,3})\s*\)|\[\s*([٠-٩\d]{1,3})\s*\]|([٠-٩\d]{1,3}))/g, (_, a, b, c) => ` ${a || b || c} `);
+
+  //    - Inside ﴿...﴾, replace (١) / [١] with bare digit ١ and unwrap soft line breaks
+  text = text.replace(/﴿([^﴾]+)﴾/g, (_, inner) => {
+    const unwrapped = inner
+      .replace(/\r?\n+/g, ' ')
+      .replace(/[ \t]*(?:\(\s*([٠-٩\d]{1,3})\s*\)|\[\s*([٠-٩\d]{1,3})\s*\])/g, ' $1$2 ')
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+    return `﴿${unwrapped}﴾`;
+  });
+
+  //    - Standalone bracketed ayah numbers ﴿١﴾ -> bare ١
+  text = text.replace(/﴿\s*([٠-٩\d]{1,3})\s*﴾/g, '$1');
+
+  //    - Bracketed ayah number immediately after closing ﴾ (when not a numbered footnote paragraph)
+  const hasParenFootnoteDefs = /^\(\s*[٠-٩\d]{1,3}\s*\)\s+(?:أي|المراد|بمعنى|قال|انظر|في)/m.test(text);
+  if (!hasParenFootnoteDefs) {
+    text = text.replace(/﴾[ \t]*\(\s*([٠-٩\d]{1,3})\s*\)(?=[ \t]*(?:﴿|$|\n|[،.؛]))/g, '﴾ $1');
+  }
+
+  // 3 & 4. Line-level exam page-break & question blank-line enforcement
+  const lines = text.split('\n');
+  const out = [];
+  let inCodeFence = false;
+  let seenSubstantiveContent = false;
+
+  const newExamHeaderRe = new RegExp(
+    `^(?:#{1,4}\\s*)?(?:\\*\\*)?(?:(?:الامتحان|امتحان|اختبار|نموذج(?:\\s+امتحان|\\s+اختبار|\\s+إجابة)?)\\s+(?:${ARABIC_ORDINAL_WORDS}|الشامل|التجريبي|نهاية|نصف|شهر|محافظة|منطقة|إدارة|الدور|الفصل|عام|[٠-٩\\d\\(\\)]+)|نموذج\\s*\\(\\s*[٠-٩\\d]+\\s*\\))(?:\\*\\*)?(?:\\s*[:—\\-–].*)?$`
+  );
+  const mainQuestionRe = new RegExp(
+    `^(?:\\*\\*)?(?:\\[\\s*السؤال\\s+(?:${ARABIC_ORDINAL_WORDS}|[٠-٩\\d]+)\\s*\\]\\s*[:.\\-–—]?|السؤال\\s+(?:${ARABIC_ORDINAL_WORDS}|[٠-٩\\d]+)(?:\\s*[:.\\-)–—]|\\s*$)|س\\s*[٠-٩\\d]+\\s*[:.\\-)–—]|سؤال\\s*[٠-٩\\d]+\\s*:)`
+  );
+
+  const hasRecentPageBreak = () => {
+    let nonEmptySeen = 0;
+    for (let j = out.length - 1; j >= 0 && nonEmptySeen < 2; j--) {
+      const t = out[j].trim();
+      if (!t) continue;
+      if (/^---PAGE_BREAK---$/i.test(t)) return true;
+      nonEmptySeen++;
+    }
+    return false;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+
+    if (trimmed.startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      out.push(raw);
+      seenSubstantiveContent = true;
+      continue;
+    }
+
+    if (inCodeFence || trimmed.startsWith('|')) {
+      out.push(raw);
+      if (trimmed) seenSubstantiveContent = true;
+      continue;
+    }
+
+    if (
+      seenSubstantiveContent &&
+      trimmed.length > 0 &&
+      trimmed.length < 110 &&
+      !/[؟.،]$/.test(trimmed) &&
+      !/^[-*+>\(\[]/.test(trimmed) &&
+      newExamHeaderRe.test(trimmed) &&
+      !hasRecentPageBreak()
+    ) {
+      if (out.length > 0 && out[out.length - 1].trim() !== '') {
+        out.push('');
+      }
+      out.push('---PAGE_BREAK---', '');
+    } else if (mainQuestionRe.test(trimmed) && out.length > 0) {
+      const prevTrimmed = out[out.length - 1].trim();
+      if (
+        prevTrimmed !== '' &&
+        !/^#{1,4}\s+/.test(prevTrimmed) &&
+        !/^---PAGE_BREAK---$/i.test(prevTrimmed) &&
+        prevTrimmed !== '---'
+      ) {
+        out.push('');
+      }
+    }
+
+    out.push(raw);
+    if (trimmed && !/^---PAGE_BREAK---$/i.test(trimmed)) {
+      seenSubstantiveContent = true;
+    }
+  }
+
+  return out
+    .join('\n')
+    .replace(/(?:[ \t]*---PAGE_BREAK---[ \t]*\n*){2,}/g, '\n\n---PAGE_BREAK---\n\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 /**
@@ -370,22 +828,199 @@ export function cleanKnownPatternsAndTablesCore(raw) {
     .replace(/(?:^|(?<=[\s\n]))ج\s*:\s*([٠-٩\d]+)\s*[:.-]?\s*/gm, (_, num) => `ج${num}: `)
     .replace(/(?:^|(?<=[\s\n]))ج\s+([٠-٩\d]+)\s*[:.-]\s*/gm, (_, num) => `ج${num}: `);
 
-  // Normalize page break boundaries
+  // Normalize page break boundaries (guarantee isolated ---PAGE_BREAK--- even when glued on either side)
   text = text
-    .replace(/---PAGE_BREAK[A-Z]*---/gi, '---PAGE_BREAK---')
-    .replace(/(^[-*+]\s+.*)[ \t]*---PAGE[\s_]?BREAK---[ \t]*/gm, '$1 ')
-    .replace(/(^\|.*)[ \t]*---PAGE[\s_]?BREAK---[ \t]*/gm, '$1 ')
-    .replace(/([^\n])[ \t]*---PAGE[\s_]?BREAK---[ \t]*([^\n])/gi, '$1\n\n---PAGE_BREAK---\n\n$2')
-    .replace(/(?:[ \t]*---PAGE[\s_]?BREAK---[ \t]*\n*){2,}/gi, '\n\n---PAGE_BREAK---\n\n')
-    .replace(/\n{3,}---PAGE[\s_]?BREAK---/gi, '\n\n---PAGE_BREAK---')
-    .replace(/---PAGE[\s_]?BREAK---\n{3,}/gi, '---PAGE_BREAK---\n\n')
-    .replace(/^\s*(?:---PAGE[\s_]?BREAK---\s*)+/gi, '')
-    .replace(/(?:\s*---PAGE[\s_]?BREAK---)+\s*$/gi, '');
+    .replace(/---PAGE[\s_]?BREAK[A-Z]*---/gi, '---PAGE_BREAK---')
+    .replace(/(^[-*+]\s+.*)[ \t]*---PAGE_BREAK---[ \t]*/gm, '$1 ')
+    .replace(/(^\|.*)[ \t]*---PAGE_BREAK---[ \t]*/gm, '$1 ')
+    .replace(/([^\n])[ \t]*---PAGE_BREAK---/gi, '$1\n\n---PAGE_BREAK---')
+    .replace(/---PAGE_BREAK---[ \t]*([^\n])/gi, '---PAGE_BREAK---\n\n$1')
+    .replace(/(?:[ \t]*---PAGE_BREAK---[ \t]*\n*){2,}/gi, '\n\n---PAGE_BREAK---\n\n')
+    .replace(/\n{3,}---PAGE_BREAK---/gi, '\n\n---PAGE_BREAK---')
+    .replace(/---PAGE_BREAK---\n{3,}/gi, '---PAGE_BREAK---\n\n')
+    .replace(/^\s*(?:---PAGE_BREAK---\s*)+/gi, '')
+    .replace(/(?:\s*---PAGE_BREAK---)+\s*$/gi, '');
 
   // Clean English ligatures & bilingual word-gluing boundaries (protecting <mark> and code spans)
   text = polishBilingualBoundariesCore(text);
 
   return { text: text.trim(), patternFixes };
+}
+
+/**
+ * Safely restores missing word boundaries where an Arabic word was accidentally glued
+ * onto the following Arabic word without introducing false positives on valid stems.
+ *
+ * Strictly protected rules:
+ * 1) Taa Marbuta (`ة`) + optional diacritics is exclusively word-final in Arabic;
+ *    any Arabic letter immediately after `ة` gets a separating space (`مادةالنحو` -> `مادة النحو`).
+ * 2) Alif Maqsura (`ى`) + optional diacritics is exclusively word-final in standard Arabic prose;
+ *    any Arabic letter immediately after `ى` gets a separating space (`علىالأرض` -> `على الأرض`).
+ * 3) Explicit non-ambiguous function words, demonstratives, prepositions, and academic headwords
+ *    glued onto definite article `ال` (`ال[\u0621-\u064A]{2,}`), carefully excluding roots that
+ *    could form single valid Arabic words (never splits words like معالجة, تحتال, منال, بلال, كلال, سؤال, شوال).
+ */
+export function deglueArabicBoundariesCore(markdown) {
+  if (!markdown) return '';
+
+  const held = [];
+  const hold = (seg) => {
+    const token = `__AR_DEGLUE_HOLD_${held.length}__`;
+    held.push(seg);
+    return token;
+  };
+
+  let text = markdown.replace(
+    /(```[\s\S]*?```|`[^`\n]+`|<\/?(?:mark|u|ins|s|sup|sub)(?:\s[^>]*)?>|https?:\/\/[^\s)]+|\[[^\]]+\]\([^)]+\))/gi,
+    (m) => hold(m)
+  );
+
+  // 1. Word-final Taa Marbuta (ة) immediately followed by another Arabic letter
+  text = text.replace(
+    /(\u0629[\u064B-\u065F\u0670]*)([\u0621-\u064A\u0671-\u06D3])/g,
+    '$1 $2'
+  );
+
+  // 2. Word-final Alif Maqsura (ى) immediately followed by another Arabic letter
+  text = text.replace(
+    /(\u0649[\u064B-\u065F\u0670]*)([\u0621-\u064A\u0671-\u06D3])/g,
+    '$1 $2'
+  );
+
+  // 3. Unambiguous prepositions, demonstratives, verbs, and construct headwords glued to `ال...`
+  const safeAlPrefixes = [
+    'في',
+    'فى',
+    'عن',
+    'عند',
+    'بين',
+    'حول',
+    'فوق',
+    'أمام',
+    'خلف',
+    'قبل',
+    'بعد',
+    'ضد',
+    'نحو',
+    'غير',
+    'بعض',
+    'منذ',
+    'حتى',
+    'ليس',
+    'ليست',
+    'كان',
+    'كانت',
+    'يكون',
+    'تكون',
+    'هذا',
+    'هذه',
+    'ذلك',
+    'تلك',
+    'هؤلاء',
+    'الذي',
+    'التي',
+    'الذين',
+    'دون',
+    'سوى',
+    'عبر',
+    'خلال',
+    'أثناء',
+    'داخل',
+    'خارج',
+    'جميع',
+    'معظم',
+    'أغلب',
+    'نفس',
+    'كلا',
+    'كلتا',
+    'فقط',
+    'أيضا',
+    'أيضاً',
+    'كتاب',
+    'سورة',
+    'آية',
+    'حديث',
+    'باب',
+    'فصل',
+    'درس',
+    'مبحث',
+    'مطلب',
+    'إعراب',
+    'حكم',
+    'شرط',
+    'شروط',
+    'أركان',
+    'ركن',
+    'أنواع',
+    'نوع',
+    'أقسام',
+    'قسم',
+    'تعريف',
+    'مفهوم',
+    'شرح',
+    'تفسير',
+    'بيان',
+    'توضيح',
+    'دليل',
+    'أدلة',
+    'علة',
+    'سبب',
+    'أسباب',
+    'نتائج',
+    'نتيجة',
+    'فوائد',
+    'فضل',
+    'مثال',
+    'أمثلة',
+    'سؤال',
+    'جواب',
+    'امتحان',
+    'اختبار',
+    'مراجعة',
+    'ملخص',
+    'جدول',
+    'رقم',
+    'أحكام',
+    'مسائل',
+    'أقوال',
+    'مباحث',
+    'قواعد',
+    'ضوابط',
+    'علامات',
+    'أدوات',
+    'حروف',
+    'أسماء',
+    'أفعال',
+    'تمارين',
+    'تدريبات',
+    'موضوع',
+    'الشيخ',
+    'الإمام',
+    'النبي',
+    'الرسول',
+    'المؤلف',
+    'المصنف',
+    'حالات',
+    'مصادر',
+    'مراجع',
+  ].join('|');
+
+  const gluedAlRegex = new RegExp(
+    `(?<![\\u0621-\\u064A\\u0671-\\u06D3\\u064B-\\u065F\\u0670])([وف]?(?:${safeAlPrefixes}))(ال[\\u0621-\\u064A\\u0671-\\u06D3]{2,})`,
+    'g'
+  );
+  text = text.replace(gluedAlRegex, '$1 $2');
+
+  // 4. Word-final standalone Hamza (ء) glued directly onto definite article `ال...` or another Arabic word (e.g. "علماءالأمة", "إنشاءالله")
+  text = text.replace(
+    /([\u0621-\u064A\u0671-\u06D3]\u0621[\u064B-\u065F\u0670]*)(ال[\u0621-\u064A\u0671-\u06D3]{2,})/g,
+    '$1 $2'
+  );
+
+  // Also restore space where `و` / `ف` attached prefix wasn't used, or between Arabic punctuation & letter
+  text = text.replace(/([،؛؟])(?=[\u0621-\u064A])/g, '$1 ');
+
+  return text.replace(/__AR_DEGLUE_HOLD_(\d+)__/g, (_, i) => held[Number(i)] || '');
 }
 
 /**
@@ -410,11 +1045,13 @@ export function polishBilingualBoundariesCore(markdown) {
     // Ensure a space after comma/semicolon in mixed English-Arabic lines if followed directly by word
     .replace(/([a-zA-Z0-9]),([\u0600-\u06FF])/g, '$1, $2');
 
-  return text.replace(/__BILINGUAL_HOLD_(\d+)__/g, (_, i) => protectedTokens[Number(i)] || '');
+  text = text.replace(/__BILINGUAL_HOLD_(\d+)__/g, (_, i) => protectedTokens[Number(i)] || '');
+  return deglueArabicBoundariesCore(text);
 }
 
 /**
  * Pads ragged Markdown tables so every row matches max column count and always has a valid separator row.
+ * Preserves existing column alignment markers (:---:, ---:, :---) when present.
  */
 export function normalizeMarkdownTablesCore(markdown) {
   if (!markdown || !markdown.includes('|')) return markdown || '';
@@ -422,15 +1059,25 @@ export function normalizeMarkdownTablesCore(markdown) {
   const out = [];
   let tableBuf = [];
 
+  const splitRowCells = (rowLine) => {
+    let c = rowLine.trim();
+    if (c.startsWith('|')) c = c.slice(1);
+    if (c.endsWith('|') && !c.endsWith('\\|')) c = c.slice(0, -1);
+    return c.split(/(?<!\\)\|/).map((cell) => cell.trim());
+  };
+
   const flush = () => {
     if (tableBuf.length === 0) return;
-    const parsedRows = tableBuf.map((l) => {
-      let c = l.trim();
-      if (c.startsWith('|')) c = c.slice(1);
-      if (c.endsWith('|')) c = c.slice(0, -1);
-      return c.split('|').map((cell) => cell.trim());
-    });
-    const contentRows = parsedRows.filter((r) => !r.every((cell) => /^[\s:-]+$/.test(cell)));
+    const parsedRows = tableBuf.map(splitRowCells);
+    let existingSep = null;
+    const contentRows = [];
+    for (const r of parsedRows) {
+      if (r.every((cell) => /^[\s:-]+$/.test(cell))) {
+        if (!existingSep) existingSep = r;
+      } else {
+        contentRows.push(r);
+      }
+    }
     if (contentRows.length > 0) {
       const maxCols = Math.max(1, ...contentRows.map((r) => r.length));
       const pad = (r) => {
@@ -439,7 +1086,10 @@ export function normalizeMarkdownTablesCore(markdown) {
         return copy;
       };
       const header = pad(contentRows[0]);
-      const sep = Array(maxCols).fill('---');
+      const sep = Array.from({ length: maxCols }, (_, idx) => {
+        const marker = existingSep?.[idx] || '';
+        return /^:?-+:?$/.test(marker) ? marker : '---';
+      });
       out.push(`| ${header.join(' | ')} |`);
       out.push(`| ${sep.join(' | ')} |`);
       for (let i = 1; i < contentRows.length; i++) {
@@ -484,11 +1134,25 @@ export function runStrictQAGatesCore(rawMarkdown) {
   let repairedCount = 0;
   const findings = [];
 
-  // Normalize curly Quran brackets { ... } -> ﴿ ... ﴾
-  text = text.replace(/\{([^{}\n]{3,250})\}/g, (_, content) => {
+  // Protect fenced code blocks, inline code, and KaTeX math ($...$ / $$...$$) before curly-brace & punctuation repairs
+  const qaHeld = [];
+  const qaHold = (seg) => {
+    const id = `__QA_HOLD_${qaHeld.length}__`;
+    qaHeld.push(seg);
+    return id;
+  };
+  text = text.replace(
+    /(```[\s\S]*?```|\$\$[\s\S]*?\$\$|(?<!\$)\$(?!\$)[^\$\n]+?\$(?!\$)|`[^`\n]+`)/g,
+    (m) => qaHold(m)
+  );
+
+  // Guarded normalization of curly Quran brackets { ... } -> ﴿ ... ﴾ (strictly requires Arabic letters, never math/code/JSON)
+  text = text.replace(/(?<!\\)\{([^{}\n$\\=;":]{3,250})\}/g, (full, content) => {
+    if (!ARABIC_LETTER.test(content)) return full;
+    if (/[A-Za-z0-9_]+\s*[:=]/.test(content)) return full;
     repairedCount++;
     findings.push({ code: 'T001', messageArabic: 'تم توحيد الأقواس القرآنية {} إلى ﴿﴾' });
-    return `﴿${content}﴾`;
+    return `﴿${content.trim()}﴾`;
   });
 
   // Remove space before Arabic/Latin sentence punctuation (except ellipsis)
@@ -524,6 +1188,10 @@ export function runStrictQAGatesCore(rawMarkdown) {
     .replace(/﴾+/g, '﴾')
     .replace(/([^\s\n|﴿])﴿/g, '$1 ﴿')
     .replace(/﴾([^\s\n،.؛:|»﴾)])/g, '﴾ $1');
+
+  // Restore protected code & math segments before normalizing brackets & tables
+  text = text.replace(/__QA_HOLD_(\d+)__/g, (_, i) => qaHeld[Number(i)] || '');
+  text = normalizeBracketsAndPunctuationCore(text);
 
   // Stabilize tables & collapse excessive blank lines
   text = normalizeMarkdownTablesCore(text).replace(/\n{3,}/g, '\n\n').trim();
@@ -651,16 +1319,18 @@ export function runFullRefinementPipeline(rawMarkdown) {
   // Stage 1: Canonical Arabic presentation forms + PUA + mojibake
   let step1 = toStandardArabicCore(rawMarkdown);
 
-  // Stage 2: Structural cleaning (fake math, running headers/footers, glued MCQ)
+  // Stage 2: Structural cleaning (fake math, running headers/footers, normalize exam headings/ayahs before exploding glued MCQs)
   let step2 = unwrapFakeMathCore(step1);
   step2 = pruneRunningHeadersCore(step2);
+  step2 = normalizeExamPoetryAndAyahFormattingCore(step2);
   step2 = explodeMultipleChoicesCore(step2);
 
-  // Stage 3: Pattern & glued table header repair + bilingual boundary polish
+  // Stage 3: Pattern & glued table header repair + bilingual boundary polish + final exam/poetry/ayah pass
   const { text: step3, patternFixes } = cleanKnownPatternsAndTablesCore(step2);
+  const step3Exam = normalizeExamPoetryAndAyahFormattingCore(step3);
 
   // Stage 4: Strict QA Gates audit & automated repairs + presentation-form final pass
-  const qaReport = runStrictQAGatesCore(toStandardArabicCore(step3));
+  const qaReport = runStrictQAGatesCore(deglueArabicBoundariesCore(toStandardArabicCore(step3Exam)));
   const finalMarkdown = qaReport.repairedText;
   const plainText = markdownToPlainTextCore(finalMarkdown);
   const fidelitySummary = auditTextFidelityCore(rawMarkdown, finalMarkdown);

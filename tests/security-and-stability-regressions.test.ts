@@ -75,21 +75,34 @@ describe('Security & Path-Traversal Regressions', () => {
     const baseUrl = `http://127.0.0.1:${addr.port}`;
 
     try {
-      // 1. Exempt routes remain accessible and include hardening + Origin-reflected CORS headers
+      // 1a. Allowlisted origin receives credentialed CORS + hardened security headers
+      const allowOrigin = 'https://pdf-to-word-markdown-text-converter.ai.studio';
       const pingRes = await fetch(`${baseUrl}/api/ping`, {
-        headers: { Origin: 'https://client.example' },
+        headers: {
+          Origin: allowOrigin,
+          'X-Forwarded-Proto': 'https',
+        },
       });
       expect(pingRes.status).toBe(200);
       expect(pingRes.headers.get('x-content-type-options')).toBe('nosniff');
       expect(pingRes.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
-      expect(pingRes.headers.get('x-frame-options')).toBe('SAMEORIGIN');
-      expect(pingRes.headers.get('access-control-allow-origin')).toBe('https://client.example');
+      expect(pingRes.headers.get('permissions-policy')).toContain('camera=()');
+      expect(pingRes.headers.get('content-security-policy')).toContain('frame-ancestors');
+      expect(pingRes.headers.get('strict-transport-security')).toContain('max-age=');
+      expect(pingRes.headers.get('access-control-allow-origin')).toBe(allowOrigin);
       expect(pingRes.headers.get('access-control-allow-credentials')).toBe('true');
 
-      // 2. Non-Origin requests fall back to wildcard ACAO without credentials
+      // 1b. Untrusted third-party origin must NOT receive credentialed CORS reflection
+      const evilRes = await fetch(`${baseUrl}/api/ping`, {
+        headers: { Origin: 'https://evil.example' },
+      });
+      expect(evilRes.status).toBe(200);
+      expect(evilRes.headers.get('access-control-allow-origin')).not.toBe('https://evil.example');
+      expect(evilRes.headers.get('access-control-allow-credentials')).toBeNull();
+
+      // 2. Non-Origin requests do not grant credentialed wildcard access
       const noOriginRes = await fetch(`${baseUrl}/api/health`);
       expect(noOriginRes.status).toBe(200);
-      expect(noOriginRes.headers.get('access-control-allow-origin')).toBe('*');
       expect(noOriginRes.headers.get('access-control-allow-credentials')).toBeNull();
 
       // 3. /api/info is protected when Team Lock is enabled

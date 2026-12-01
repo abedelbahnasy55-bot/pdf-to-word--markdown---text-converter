@@ -1,6 +1,11 @@
 import type { Express } from "express";
 import { extractDirectTextFromPdf } from "../services/directPdfExtractor.js";
 import type { GovernanceManager } from "../governanceManager.js";
+import {
+  logServerError,
+  sanitizeMarkdownOutput,
+  validateUploadedFileSignature,
+} from "../utils/errorLogger.js";
 
 export function registerDirectExtractRoutes(
   app: Express,
@@ -11,11 +16,24 @@ export function registerDirectExtractRoutes(
     const isManagedClient = req.headers["x-telemetry-managed"] === "1";
     try {
       const { pdfBase64, filename } = req.body;
-      if (!pdfBase64) {
-        return res.status(400).json({ success: false, error: "No PDF data provided" });
+      if (!pdfBase64 || typeof pdfBase64 !== "string") {
+        return res.status(400).json({ success: false, error: "لم يتم إرفاق بيانات الملف." });
       }
-      const cleanBase64 = pdfBase64.replace(/^data:[^;]+;base64,/, "");
+      const cleanBase64 = pdfBase64.replace(/^data:[^;]+;base64,/, "").trim();
       const pdfBuffer = Buffer.from(cleanBase64, "base64");
+
+      const sigCheck = validateUploadedFileSignature(
+        pdfBuffer,
+        typeof filename === "string" ? filename : "document.pdf",
+        "application/pdf"
+      );
+      if (!sigCheck.valid || sigCheck.detectedMime !== "application/pdf") {
+        return res.status(400).json({
+          success: false,
+          error: sigCheck.error || "الملف المرفوع ليس ملف PDF صالحاً.",
+        });
+      }
+
       const result = await extractDirectTextFromPdf(pdfBuffer);
 
       if (!result.hasDigitalText) {
@@ -23,13 +41,21 @@ export function registerDirectExtractRoutes(
           success: false,
           hasDigitalText: false,
           error:
-            "لم يتم العثور على طبقة نصوص رقمية في الملف (الملف عبارة عن صور ممسوحة ضوئياً ويحتاج إلى التعرف البصري OCR).",
+            "لم يتم العثور على طبقة نصوص رقمية نظيفة في الملف (الملف عبارة عن صور ممسوحة ضوئياً أو علامات مائية ويحتاج إلى التعرف البصري OCR).",
         });
       }
 
-      const isArabic = (result.markdown.match(/[\u0600-\u06FF]/g) || []).length > 20;
+      const safeMarkdown = sanitizeMarkdownOutput(result.markdown);
+      const safeDigitalPages: Record<number, string> = {};
+      if (result.digitalPagesByNumber) {
+        for (const [pageKey, pageMd] of Object.entries(result.digitalPagesByNumber)) {
+          safeDigitalPages[Number(pageKey)] = sanitizeMarkdownOutput(pageMd);
+        }
+      }
 
-      if (governance && !isManagedClient) {
+      const isArabic = (safeMarkdown.match(/[\u0600-\u06FF]/g) || []).length > 20;
+
+      if (governance && !isManagedClient && result.isFullyDigital) {
         const identity = governance.extractClientIdentity(req);
         const wordsCount = result.text.trim() ? result.text.trim().split(/\s+/).length : 0;
         governance.recordConversionEvent({
@@ -43,7 +69,7 @@ export function registerDirectExtractRoutes(
           status: "completed",
           pagesCount: result.totalPages || 1,
           wordsCount,
-          charsCount: result.markdown.length,
+          charsCount: safeMarkdown.length,
           extractionMethod: "direct_digital_extraction",
           durationMs: Date.now() - startedAt,
           startedAt,
@@ -55,24 +81,30 @@ export function registerDirectExtractRoutes(
         success: true,
         hasDigitalText: true,
         data: {
-          title: (filename || "document").replace(/\.[^/.]+$/, ""),
+          title: (typeof filename === "string" ? filename : "document").replace(/\.[^/.]+$/, ""),
           detectedLanguage: isArabic ? "العربية" : "English",
           textDirection: isArabic ? "rtl" : "ltr",
           hasArabicText: isArabic,
-          hasMathOrScience: false,
-          hasTables: result.markdown.includes("|"),
+          hasMathOrScience: /\$[^$\n]+?\$|\\frac|\\sqrt|\\vec/.test(safeMarkdown),
+          hasTables: safeMarkdown.includes("|"),
           hasHandwriting: false,
-          markdown: result.markdown,
+          markdown: safeMarkdown,
           plainText: result.text,
           totalPages: result.totalPages,
-          method: "direct_digital_extraction",
+          isFullyDigital: result.isFullyDigital,
+          cleanRatio: result.cleanRatio,
+          cleanPageNumbers: result.cleanPageNumbers,
+          scannedPageNumbers: result.scannedPageNumbers,
+          digitalPagesByNumber: safeDigitalPages,
+          method: result.isFullyDigital ? "direct_digital_extraction" : "hybrid_partial_digital",
         },
       });
     } catch (err: any) {
-      console.error("Direct PDF extraction error:", err);
+      const errorId = logServerError("directExtract.route", err);
       return res.status(500).json({
         success: false,
-        error: err?.message || "تعذر الاستخراج الرقمي المباشر",
+        error: "تعذر الاستخراج الرقمي المباشر لهذا الملف. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
       });
     }
   });

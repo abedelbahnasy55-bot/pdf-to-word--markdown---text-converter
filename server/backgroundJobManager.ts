@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import type { Express, Request, Response } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import multer from "multer";
 import { GoogleGenAI } from "@google/genai";
 import { PDFDocument } from "pdf-lib";
@@ -11,10 +11,10 @@ import * as docx from "docx";
 import {
   detectPdfUnderlines,
   applyVerifiedUnderlinesToPageText,
-  applyVerifiedUnderlinesToMarkdown,
   normalizeCombiningUnderlines,
   type PageDetectedUnderlines,
 } from "./pdfUnderlineExtractor.js";
+import { extractPdfStructure } from "./services/pdfStructureExtractor.js";
 import {
   runFullRefinementPipeline,
   polishBilingualBoundariesCore,
@@ -23,20 +23,42 @@ import {
   markdownToPlainTextCore,
 } from "../shared/arabicPipelineCore.js";
 import { buildDocxBinary, DOCX_MIME, type FontProfileId } from "../shared/typographyDocxCore.js";
+import { buildUnifiedTranscriptionSystemPrompt, buildUnifiedTranscriptionUserPrompt } from "../shared/transcriptionPrompt.js";
 import { sharedModelPool, buildSafeThinkingConfig } from "./modelPool.js";
 import { executeWithModelPool } from "./clients/geminiClient.js";
 import type { GovernanceManager } from "./governanceManager.js";
+import {
+  detectRepeatedPageBanners,
+  isPageDigitalCleanCore,
+  stripRepeatedBannerLines,
+} from "../shared/pdfTriageCore.js";
+import {
+  logServerError,
+  sanitizeMarkdownOutput,
+  toSafeClientError,
+  validateUploadedFileSignature,
+} from "./utils/errorLogger.js";
+
+export const MAX_SERVER_UPLOAD_BYTES = 1024 * 1024 * 1024; // 1 GB max via resumable chunked upload
+export const CHUNK_UPLOAD_PART_BYTES = 10 * 1024 * 1024; // 10 MB per HTTP chunk (well under 32MB Cloud Run HTTP cap)
 
 /**
  * 100% Free-tier Active Gemini OCR Model Pool.
  * Zero paid models, zero deprecated aliases.
  */
-export const FREE_OCR_MODELS = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"] as const;
+export const FREE_OCR_MODELS = [
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+] as const;
 const PAGE_BREAK_MARKER = "---PAGE_BREAK---";
-const WATERMARK_STRIP_RE =
-  /(?:Created with Photo-to-PDF[^\n]*|https?:\/\/(?:www\.)?firehawk\.ai[^\s]*|Scanned (?:with|by)|CamScanner|Adobe Scan|iScanner|TapScanner|ClearScanner|WPS Office|vFlat)[^\n]*/gi;
 
 export type BackgroundJobStatus = "queued" | "running" | "completed" | "paused" | "failed";
+
+export interface JobPageRange {
+  startPage: number;
+  endPage: number;
+}
 
 export interface BackgroundJobMeta {
   id: string;
@@ -53,6 +75,7 @@ export interface BackgroundJobMeta {
   digitalPages: number;
   ocrPages: number;
   currentPageRange?: string;
+  pageRange?: JobPageRange;
   completedBatches: number;
   totalBatches: number;
   currentPhaseLabel: string;
@@ -64,6 +87,26 @@ export interface BackgroundJobMeta {
   clientId?: string;
   clientIp?: string;
   clientDevice?: string;
+}
+
+export function parseJobPageRange(raw: unknown): JobPageRange | undefined {
+  if (!raw) return undefined;
+  let obj: any = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!obj || typeof obj !== "object") return undefined;
+  if (obj.enabled === false) return undefined;
+  const start = Math.floor(Number(obj.startPage));
+  const end = Math.floor(Number(obj.endPage));
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 1 || end < start || end > 10000) {
+    return undefined;
+  }
+  return { startPage: start, endPage: end };
 }
 
 export interface BackgroundJobResult {
@@ -105,15 +148,11 @@ export function buildThinkingConfigForModel(modelName: string) {
  * Determines whether an extracted PDF page has clean readable digital text
  * or is a scan / watermark-only / mojibake-corrupted page requiring vision OCR.
  */
-export function isPageDigitalClean(rawPageText: string): boolean {
-  if (!rawPageText) return false;
-  const cleaned = rawPageText.replace(WATERMARK_STRIP_RE, "").trim();
-  const nonWs = cleaned.replace(/\s+/g, "");
-  if (nonWs.length < 25) return false;
-  // Detect severe encoding corruption / replacement glyph density (> 12%)
-  const replacementCount = (nonWs.match(/\uFFFD/g) || []).length;
-  if (replacementCount / nonWs.length > 0.12) return false;
-  return true;
+export function isPageDigitalClean(
+  rawPageText: string,
+  repeatedBanners?: Set<string>
+): boolean {
+  return isPageDigitalCleanCore(rawPageText, repeatedBanners);
 }
 
 function formatDigitalPageToMarkdown(rawText: string, underlinedPhrases: string[]): string {
@@ -132,11 +171,11 @@ function formatDigitalPageToMarkdown(rawText: string, underlinedPhrases: string[
       return `## ${trimmed}`;
     }
     if (
-      /^(?:س\s*[٠-٩\d]+[:.\-)]?|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[٠-٩\d]+)|[٠-٩\d]+[.\-)]|\([٠-٩\d]+\))\s+/i.test(
+      /^(?:س\s*[٠-٩\d]+[:.\-)]?|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[٠-٩\d]+))\s*/i.test(
         trimmed
       )
     ) {
-      return `\n### ${trimmed}`;
+      return `\n${trimmed}`;
     }
     return trimmed;
   });
@@ -157,23 +196,49 @@ export function batchScannedPageNumbers(pageNumbers: number[], batchSize: number
   return batches;
 }
 
+interface SseSubscriber {
+  res: Response;
+  clientId?: string;
+  isAdmin: boolean;
+  heartbeatTimer: ReturnType<typeof setInterval>;
+}
+
+const MAX_CONCURRENT_JOBS = Math.min(
+  8,
+  Math.max(1, Number(process.env.MAX_CONCURRENT_JOBS) || 4)
+);
+
 export class BackgroundJobManager {
   private jobsRootDir: string;
-  private readonly resolvedJobsRoot: string;
+  private resolvedJobsRoot: string;
+  private uploadsTempDir: string;
   private getGeminiClient: () => GoogleGenAI;
-  private activeJobId: string | null = null;
-  private pausedJobIds = new Set<string>();
-  private workerScheduled = false;
-  private stopped = false;
   private governance: GovernanceManager | null = null;
+  private stopped = false;
+  private workerScheduled = false;
+  private activeJobIds = new Set<string>();
+  private pausedJobIds = new Set<string>();
+  private sseSubscribers = new Set<SseSubscriber>();
+  private lastServedClientId: string | null = null;
 
   constructor(projectRoot: string, getGeminiClient: () => GoogleGenAI) {
     this.jobsRootDir = path.join(projectRoot, ".jobs");
     this.resolvedJobsRoot = path.resolve(this.jobsRootDir);
+    this.uploadsTempDir = path.join(this.jobsRootDir, "_uploads");
     this.getGeminiClient = getGeminiClient;
     if (!fs.existsSync(this.jobsRootDir)) {
       fs.mkdirSync(this.jobsRootDir, { recursive: true });
     }
+    if (!fs.existsSync(this.uploadsTempDir)) {
+      fs.mkdirSync(this.uploadsTempDir, { recursive: true });
+    }
+  }
+
+  public getUploadsTempDir(): string {
+    if (!fs.existsSync(this.uploadsTempDir)) {
+      fs.mkdirSync(this.uploadsTempDir, { recursive: true });
+    }
+    return this.uploadsTempDir;
   }
 
   public setGovernanceManager(manager: GovernanceManager): void {
@@ -186,6 +251,90 @@ export class BackgroundJobManager {
 
   public shutdown(): void {
     this.stopped = true;
+    for (const sub of this.sseSubscribers) {
+      clearInterval(sub.heartbeatTimer);
+      try {
+        sub.res.end();
+      } catch {}
+    }
+    this.sseSubscribers.clear();
+  }
+
+  public subscribeSse(res: Response, clientId: string | undefined, isAdmin: boolean): () => void {
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    if (typeof (res as any).flushHeaders === "function") {
+      (res as any).flushHeaders();
+    }
+
+    const writeEvent = (event: string, payload: unknown) => {
+      try {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+      } catch {
+        cleanup();
+      }
+    };
+
+    const heartbeatTimer = setInterval(() => {
+      try {
+        res.write(`: ping ${Date.now()}\n\n`);
+      } catch {
+        cleanup();
+      }
+    }, 20_000);
+    if (typeof heartbeatTimer.unref === "function") {
+      heartbeatTimer.unref();
+    }
+
+    const subscriber: SseSubscriber = {
+      res,
+      clientId,
+      isAdmin,
+      heartbeatTimer,
+    };
+
+    const cleanup = () => {
+      clearInterval(heartbeatTimer);
+      this.sseSubscribers.delete(subscriber);
+    };
+
+    this.sseSubscribers.add(subscriber);
+    const snapshot = isAdmin ? this.listJobs() : this.listJobs(clientId);
+    writeEvent("jobs_snapshot", { jobs: snapshot });
+
+    return cleanup;
+  }
+
+  private broadcastJobUpdate(meta: BackgroundJobMeta): void {
+    if (this.sseSubscribers.size === 0) return;
+    const payload = `event: job_update\ndata: ${JSON.stringify({ job: meta })}\n\n`;
+    for (const sub of this.sseSubscribers) {
+      if (sub.isAdmin || !meta.clientId || (sub.clientId && sub.clientId === meta.clientId)) {
+        try {
+          sub.res.write(payload);
+        } catch {
+          clearInterval(sub.heartbeatTimer);
+          this.sseSubscribers.delete(sub);
+        }
+      }
+    }
+  }
+
+  private broadcastJobDeleted(id: string, ownerClientId?: string): void {
+    if (this.sseSubscribers.size === 0) return;
+    const payload = `event: job_deleted\ndata: ${JSON.stringify({ id })}\n\n`;
+    for (const sub of this.sseSubscribers) {
+      if (sub.isAdmin || !ownerClientId || (sub.clientId && sub.clientId === ownerClientId)) {
+        try {
+          sub.res.write(payload);
+        } catch {
+          clearInterval(sub.heartbeatTimer);
+          this.sseSubscribers.delete(sub);
+        }
+      }
+    }
   }
 
   private resolveSafeJobDir(id: string): string | null {
@@ -194,6 +343,18 @@ export class BackgroundJobManager {
     }
     const resolved = path.resolve(this.resolvedJobsRoot, id);
     if (!resolved.startsWith(this.resolvedJobsRoot + path.sep)) {
+      return null;
+    }
+    return resolved;
+  }
+
+  private resolveSafeUploadSessionDir(uploadId: string): string | null {
+    if (typeof uploadId !== "string" || !/^up_[a-zA-Z0-9_-]{6,80}$/.test(uploadId)) {
+      return null;
+    }
+    const resolvedUploads = path.resolve(this.uploadsTempDir);
+    const resolved = path.resolve(resolvedUploads, uploadId);
+    if (!resolved.startsWith(resolvedUploads + path.sep)) {
       return null;
     }
     return resolved;
@@ -235,6 +396,7 @@ export class BackgroundJobManager {
   private writeMeta(meta: BackgroundJobMeta) {
     meta.updatedAt = Date.now();
     this.atomicWriteJson(path.join(this.jobDir(meta.id), "meta.json"), meta);
+    this.broadcastJobUpdate(meta);
   }
 
   private readSavedPages(id: string): Record<string, string> {
@@ -268,6 +430,22 @@ export class BackgroundJobManager {
   }
 
   public initAndRecover(): void {
+    // Clean stale temporary chunk upload sessions older than 6 hours
+    try {
+      if (fs.existsSync(this.uploadsTempDir)) {
+        const cutoff = Date.now() - 6 * 60 * 60 * 1000;
+        for (const entry of fs.readdirSync(this.uploadsTempDir, { withFileTypes: true })) {
+          const full = path.join(this.uploadsTempDir, entry.name);
+          try {
+            const st = fs.statSync(full);
+            if (st.mtimeMs < cutoff) {
+              fs.rmSync(full, { recursive: true, force: true });
+            }
+          } catch {}
+        }
+      }
+    } catch {}
+
     const all = this.listJobs();
     let recoveredCount = 0;
     for (const job of all) {
@@ -286,11 +464,173 @@ export class BackgroundJobManager {
     }
   }
 
-  public createJobFromBuffer(params: {
-    fileBuffer: Buffer;
+  public initUploadSession(params: {
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+    direction?: "auto" | "rtl" | "ltr";
+    pageRange?: JobPageRange;
+    totalChunks: number;
+    clientId?: string;
+    clientIp?: string;
+    clientDevice?: string;
+  }): { uploadId: string; chunkSizeBytes: number } {
+    if (!Number.isFinite(params.fileSize) || params.fileSize < 8) {
+      throw new Error("حجم الملف غير صالح.");
+    }
+    if (params.fileSize > MAX_SERVER_UPLOAD_BYTES) {
+      throw new Error("يتجاوز حجم الملف الحد الأقصى المدعوم للخادم (1 جيجابايت).");
+    }
+    const uploadId = `up_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    const sessionDir = this.resolveSafeUploadSessionDir(uploadId);
+    if (!sessionDir) throw new Error("تعذر تهيئة جلسة الرفع.");
+    fs.mkdirSync(sessionDir, { recursive: true });
+    fs.writeFileSync(path.join(sessionDir, "source.bin"), Buffer.alloc(0));
+    this.atomicWriteJson(path.join(sessionDir, "session.json"), {
+      uploadId,
+      fileName: params.fileName || "document.pdf",
+      mimeType: params.mimeType || "application/pdf",
+      fileSize: params.fileSize,
+      direction: params.direction === "rtl" || params.direction === "ltr" ? params.direction : "auto",
+      ...(params.pageRange ? { pageRange: params.pageRange } : {}),
+      totalChunks: Math.max(1, Math.round(params.totalChunks || 1)),
+      receivedChunks: [],
+      receivedBytes: 0,
+      createdAt: Date.now(),
+      clientId: params.clientId,
+      clientIp: params.clientIp,
+      clientDevice: params.clientDevice,
+    });
+    return { uploadId, chunkSizeBytes: CHUNK_UPLOAD_PART_BYTES };
+  }
+
+  public appendUploadChunk(
+    uploadId: string,
+    chunkIndex: number,
+    chunkData: Buffer,
+    offset?: number
+  ): { chunkIndex: number; receivedBytes: number } {
+    const sessionDir = this.resolveSafeUploadSessionDir(uploadId);
+    if (!sessionDir || !fs.existsSync(sessionDir)) {
+      throw new Error("جلسة الرفع غير موجودة أو انتهت صلاحيتها.");
+    }
+    const metaPath = path.join(sessionDir, "session.json");
+    const binPath = path.join(sessionDir, "source.bin");
+    if (!fs.existsSync(metaPath) || !fs.existsSync(binPath)) {
+      throw new Error("بيانات جلسة الرفع غير مكتملة.");
+    }
+    const session = JSON.parse(fs.readFileSync(metaPath, "utf-8"));
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0) {
+      throw new Error("رقم الجزء المرفوع غير صالح.");
+    }
+    const writeOffset =
+      typeof offset === "number" ? offset : chunkIndex * CHUNK_UPLOAD_PART_BYTES;
+    if (!Number.isFinite(writeOffset) || writeOffset < 0) {
+      throw new Error("موضع كتابة الجزء المرفوع غير صالح.");
+    }
+    const maxExpectedSessionBytes = Math.max(
+      Number(session.fileSize || 0) + 1024 * 1024,
+      CHUNK_UPLOAD_PART_BYTES
+    );
+    if (
+      writeOffset + chunkData.byteLength > MAX_SERVER_UPLOAD_BYTES ||
+      writeOffset + chunkData.byteLength > maxExpectedSessionBytes
+    ) {
+      throw new Error("يتجاوز موضع الجزء المرفوع الحجم المتوقع للملف أو الحد الأقصى المسموح به.");
+    }
+
+    const fd = fs.openSync(binPath, "r+");
+    try {
+      fs.writeSync(fd, chunkData, 0, chunkData.byteLength, writeOffset);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const st = fs.statSync(binPath);
+    if (!Array.isArray(session.receivedChunks)) session.receivedChunks = [];
+    if (!session.receivedChunks.includes(chunkIndex)) {
+      session.receivedChunks.push(chunkIndex);
+    }
+    session.receivedBytes = st.size;
+    this.atomicWriteJson(metaPath, session);
+    return { chunkIndex, receivedBytes: st.size };
+  }
+
+  public getUploadSessionInfo(
+    uploadId: string
+  ): { fileName: string; fileSize: number; receivedBytes: number; clientId?: string } | null {
+    const sessionDir = this.resolveSafeUploadSessionDir(uploadId);
+    if (!sessionDir || !fs.existsSync(sessionDir)) return null;
+    const metaPath = path.join(sessionDir, "session.json");
+    const binPath = path.join(sessionDir, "source.bin");
+    if (!fs.existsSync(metaPath) || !fs.existsSync(binPath)) return null;
+    const session = JSON.parse(fs.readFileSync(metaPath, "utf-8"));
+    const st = fs.statSync(binPath);
+    return {
+      fileName: String(session.fileName || "document.pdf"),
+      fileSize: Number(session.fileSize || 0),
+      receivedBytes: st.size,
+      clientId: typeof session.clientId === "string" ? session.clientId : undefined,
+    };
+  }
+
+  public completeUploadSession(uploadId: string): BackgroundJobMeta {
+    const sessionDir = this.resolveSafeUploadSessionDir(uploadId);
+    if (!sessionDir || !fs.existsSync(sessionDir)) {
+      throw new Error("جلسة الرفع غير موجودة.");
+    }
+    const metaPath = path.join(sessionDir, "session.json");
+    const binPath = path.join(sessionDir, "source.bin");
+    if (!fs.existsSync(metaPath) || !fs.existsSync(binPath)) {
+      throw new Error("تعذر العثور على ملف الرفع المكتمل.");
+    }
+    const session = JSON.parse(fs.readFileSync(metaPath, "utf-8"));
+    const st = fs.statSync(binPath);
+    if (st.size < 8) {
+      fs.rmSync(sessionDir, { recursive: true, force: true });
+      throw new Error("الملف المرفوع فارغ أو تالف.");
+    }
+
+    // Validate file magic bytes before queueing
+    const headerBuf = Buffer.alloc(Math.min(1024, st.size));
+    const fd = fs.openSync(binPath, "r");
+    try {
+      fs.readSync(fd, headerBuf, 0, headerBuf.length, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const sigCheck = validateUploadedFileSignature(headerBuf, session.fileName, session.mimeType);
+    if (!sigCheck.valid) {
+      fs.rmSync(sessionDir, { recursive: true, force: true });
+      throw new Error(sigCheck.error || "صيغة الملف غير صالحة أو تالفة.");
+    }
+
+    const job = this.createJobFromFilePath({
+      sourceFilePath: binPath,
+      fileSize: st.size,
+      fileName: session.fileName,
+      mimeType: sigCheck.detectedMime || session.mimeType,
+      direction: session.direction,
+      pageRange: parseJobPageRange(session.pageRange),
+      clientId: session.clientId,
+      clientIp: session.clientIp,
+      clientDevice: session.clientDevice,
+    });
+
+    try {
+      fs.rmSync(sessionDir, { recursive: true, force: true });
+    } catch {}
+
+    return job;
+  }
+
+  public createJobFromFilePath(params: {
+    sourceFilePath: string;
+    fileSize: number;
     fileName: string;
     mimeType: string;
     direction?: "auto" | "rtl" | "ltr";
+    pageRange?: JobPageRange;
     clientId?: string;
     clientIp?: string;
     clientDevice?: string;
@@ -298,7 +638,7 @@ export class BackgroundJobManager {
     const id = `job_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
     const dir = this.jobDir(id);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "source.bin"), params.fileBuffer);
+    fs.renameSync(params.sourceFilePath, path.join(dir, "source.bin"));
 
     const baseTitle = (params.fileName || "document").replace(/\.[^/.]+$/, "");
     const now = Date.now();
@@ -306,7 +646,7 @@ export class BackgroundJobManager {
       id,
       fileName: params.fileName || "document.pdf",
       mimeType: params.mimeType || "application/pdf",
-      fileSize: params.fileBuffer.byteLength,
+      fileSize: params.fileSize,
       status: "queued",
       createdAt: now,
       updatedAt: now,
@@ -314,6 +654,7 @@ export class BackgroundJobManager {
       completedPages: 0,
       digitalPages: 0,
       ocrPages: 0,
+      ...(params.pageRange ? { pageRange: params.pageRange } : {}),
       completedBatches: 0,
       totalBatches: 0,
       currentPhaseLabel: "في قائمة الانتظار — جاري فحص الصفحات وتحديد الأجزاء الرقمية...",
@@ -346,14 +687,83 @@ export class BackgroundJobManager {
     return meta;
   }
 
-  public listJobs(): BackgroundJobMeta[] {
+  public createJobFromBuffer(params: {
+    fileBuffer: Buffer;
+    fileName: string;
+    mimeType: string;
+    direction?: "auto" | "rtl" | "ltr";
+    pageRange?: JobPageRange;
+    clientId?: string;
+    clientIp?: string;
+    clientDevice?: string;
+  }): BackgroundJobMeta {
+    const id = `job_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+    const dir = this.jobDir(id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "source.bin"), params.fileBuffer);
+
+    const baseTitle = (params.fileName || "document").replace(/\.[^/.]+$/, "");
+    const now = Date.now();
+    const meta: BackgroundJobMeta = {
+      id,
+      fileName: params.fileName || "document.pdf",
+      mimeType: params.mimeType || "application/pdf",
+      fileSize: params.fileBuffer.byteLength,
+      status: "queued",
+      createdAt: now,
+      updatedAt: now,
+      totalPages: 0,
+      completedPages: 0,
+      digitalPages: 0,
+      ocrPages: 0,
+      ...(params.pageRange ? { pageRange: params.pageRange } : {}),
+      completedBatches: 0,
+      totalBatches: 0,
+      currentPhaseLabel: "في قائمة الانتظار — جاري فحص الصفحات وتحديد الأجزاء الرقمية...",
+      percentage: 3,
+      etaSeconds: null,
+      direction: params.direction || "auto",
+      title: baseTitle,
+      ...(params.clientId ? { clientId: params.clientId } : {}),
+      ...(params.clientIp ? { clientIp: params.clientIp } : {}),
+      ...(params.clientDevice ? { clientDevice: params.clientDevice } : {}),
+    };
+
+    this.writeMeta(meta);
+    this.writeSavedPages(id, {});
+    this.governance?.recordConversionEvent({
+      jobId: meta.id,
+      clientId: meta.clientId || "server_anon",
+      ip: meta.clientIp || "unknown",
+      deviceLabel: meta.clientDevice || "خادم الخلفية",
+      fileName: meta.fileName,
+      fileSize: meta.fileSize,
+      mimeType: meta.mimeType,
+      operation: "background-job",
+      status: "started",
+      pagesCount: 0,
+      extractionMethod: "hybrid_background",
+      startedAt: now,
+    });
+    this.scheduleWorker();
+    return meta;
+  }
+
+  public listJobs(filterClientId?: string): BackgroundJobMeta[] {
     if (!fs.existsSync(this.jobsRootDir)) return [];
     const entries = fs.readdirSync(this.jobsRootDir, { withFileTypes: true });
     const list: BackgroundJobMeta[] = [];
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || entry.name.startsWith("_")) continue;
       const meta = this.readMeta(entry.name);
-      if (meta) list.push(meta);
+      if (!meta) continue;
+      if (filterClientId && meta.clientId && meta.clientId !== filterClientId) {
+        continue;
+      }
+      if (filterClientId && !meta.clientId) {
+        continue;
+      }
+      list.push(meta);
     }
     return list.sort((a, b) => b.createdAt - a.createdAt);
   }
@@ -423,62 +833,101 @@ export class BackgroundJobManager {
   public deleteJob(id: string): boolean {
     const dir = this.resolveSafeJobDir(id);
     if (!dir) return false;
+    const existing = this.readMeta(id);
     this.pausedJobIds.add(id);
     if (!fs.existsSync(dir)) return false;
     fs.rmSync(dir, { recursive: true, force: true });
+    this.broadcastJobDeleted(id, existing?.clientId);
     return true;
   }
 
   private scheduleWorker() {
-    if (this.stopped || this.workerScheduled || this.activeJobId) return;
+    if (this.stopped || this.workerScheduled || this.activeJobIds.size >= MAX_CONCURRENT_JOBS) return;
     this.workerScheduled = true;
     setImmediate(() => {
       this.workerScheduled = false;
       if (!this.stopped) {
-        void this.runWorkerLoop();
+        this.launchAvailableWorkers();
       }
     });
   }
 
-  private async runWorkerLoop() {
-    if (this.activeJobId || this.stopped) return;
-    while (!this.stopped) {
-      const nextJob = this.listJobs()
-        .filter((j) => j.status === "queued" && !this.pausedJobIds.has(j.id))
-        .sort((a, b) => a.createdAt - b.createdAt)[0];
+  private pickNextFairJob(): BackgroundJobMeta | null {
+    const queued = this.listJobs()
+      .filter(
+        (j) =>
+          j.status === "queued" &&
+          !this.pausedJobIds.has(j.id) &&
+          !this.activeJobIds.has(j.id)
+      )
+      .sort((a, b) => a.createdAt - b.createdAt);
 
+    if (queued.length === 0) return null;
+
+    // Fair multi-user scheduling: prioritize a user who does not already have a running job
+    const runningClientIds = new Set<string>();
+    for (const activeId of this.activeJobIds) {
+      const m = this.readMeta(activeId);
+      if (m?.clientId) runningClientIds.add(m.clientId);
+    }
+
+    const otherUserJob = queued.find(
+      (j) => j.clientId && !runningClientIds.has(j.clientId) && j.clientId !== this.lastServedClientId
+    );
+    if (otherUserJob) return otherUserJob;
+
+    const nonRunningUserJob = queued.find(
+      (j) => j.clientId && !runningClientIds.has(j.clientId)
+    );
+    return nonRunningUserJob || queued[0];
+  }
+
+  private launchAvailableWorkers() {
+    while (!this.stopped && this.activeJobIds.size < MAX_CONCURRENT_JOBS) {
+      const nextJob = this.pickNextFairJob();
       if (!nextJob) break;
+      this.activeJobIds.add(nextJob.id);
+      if (nextJob.clientId) {
+        this.lastServedClientId = nextJob.clientId;
+      }
+      void this.runSingleJob(nextJob.id);
+    }
+  }
 
-      this.activeJobId = nextJob.id;
-      try {
-        await this.executeJob(nextJob.id);
-      } catch (err: any) {
-        const current = this.readMeta(nextJob.id);
-        if (current && current.status !== "paused" && current.status !== "completed") {
-          current.status = "failed";
-          current.errorMessage = err?.message || "حدث خطأ غير متوقع أثناء المعالجة.";
-          current.currentPhaseLabel = `توقف عند الصفحة ${current.completedPages}: ${current.errorMessage}`;
-          current.etaSeconds = null;
-          this.writeMeta(current);
-          this.governance?.recordConversionEvent({
-            jobId: current.id,
-            clientId: current.clientId || "server_anon",
-            ip: current.clientIp || "unknown",
-            deviceLabel: current.clientDevice || "خادم الخلفية",
-            fileName: current.fileName,
-            fileSize: current.fileSize,
-            mimeType: current.mimeType,
-            operation: "background-job",
-            status: "failed",
-            pagesCount: current.completedPages || current.totalPages || 0,
-            extractionMethod: "hybrid_background",
-            durationMs: current.startedAt ? Date.now() - current.startedAt : 0,
-            errorMessage: current.errorMessage,
-            startedAt: current.createdAt,
-          });
-        }
-      } finally {
-        this.activeJobId = null;
+  private async runSingleJob(jobId: string) {
+    try {
+      await this.executeJob(jobId);
+    } catch (err: any) {
+      logServerError("backgroundJob.execute", err, { jobId });
+      const current = this.readMeta(jobId);
+      if (current && current.status !== "paused" && current.status !== "completed") {
+        const safeErr = toSafeClientError(err, "حدث خطأ غير متوقع أثناء المعالجة. يمكنك استئناف المهمة من آخر صفحة محفوظة.");
+        current.status = "failed";
+        current.errorMessage = safeErr;
+        current.currentPhaseLabel = `توقف عند الصفحة ${current.completedPages}: ${safeErr}`;
+        current.etaSeconds = null;
+        this.writeMeta(current);
+        this.governance?.recordConversionEvent({
+          jobId: current.id,
+          clientId: current.clientId || "server_anon",
+          ip: current.clientIp || "unknown",
+          deviceLabel: current.clientDevice || "خادم الخلفية",
+          fileName: current.fileName,
+          fileSize: current.fileSize,
+          mimeType: current.mimeType,
+          operation: "background-job",
+          status: "failed",
+          pagesCount: current.completedPages || current.totalPages || 0,
+          extractionMethod: "hybrid_background",
+          durationMs: current.startedAt ? Date.now() - current.startedAt : 0,
+          errorMessage: safeErr,
+          startedAt: current.createdAt,
+        });
+      }
+    } finally {
+      this.activeJobIds.delete(jobId);
+      if (!this.stopped) {
+        this.scheduleWorker();
       }
     }
   }
@@ -502,25 +951,12 @@ export class BackgroundJobManager {
         ? `Page ${pageNumbers[0]}`
         : `Pages ${pageNumbers[0]}-${pageNumbers[pageNumbers.length - 1]}`;
 
-    const systemInstruction = `You are a master verbatim document transcription and typesetting specialist for Arabic, Islamic/Azhar curricula, English, and STEM texts.
-Transcribe every single word, column, table, footnote, exercise, and question verbatim into clean Markdown.
-Rules:
-1. ZERO OMISSION: Never summarize, shorten, paraphrase, or skip any word or column.
-2. UNDERLINES (أعرب ما تحته خط / اضبط ما تحته خط): Wrap EVERY visually underlined word or phrase strictly inside <u>...</u> tags.
-3. QURANIC SCRIPT: Wrap every Quranic verse or partial ayah in ornamental brackets ﴿...﴾ with full Uthmani diacritics.
-4. TABLES: Convert every table into valid Markdown pipe syntax (| Col 1 | Col 2 |).
-5. PAGE BREAKS: Place a standalone "---PAGE_BREAK---" line between pages.
-6. SANITIZATION: Strip scanner watermarks (CamScanner, Adobe Scan, Photo-to-PDF) and collapse excessive dot chains to ".....".
-7. OUTPUT: Return pure Markdown only (no JSON wrapper).`;
-
-    let userPrompt = `Transcribe "${fileName}" (${pageRangeLabel}) verbatim into clean Markdown. Preserve all underlines as <u>...</u>, tables, Arabic diacritics, footnotes, and separate multiple pages with "---PAGE_BREAK---".`;
-
-    const hintLines = underlineHints
-      .filter((h) => h.underlinedPhrases.length > 0)
-      .map((h) => `- Page ${h.pageNumber}: ${h.underlinedPhrases.slice(0, 20).join("، ")}`);
-    if (hintLines.length > 0) {
-      userPrompt += `\n\nVerified underlined targets detected in vector layer (must be wrapped in <u>...</u>):\n${hintLines.join("\n")}`;
-    }
+    const systemInstruction = buildUnifiedTranscriptionSystemPrompt();
+    const userPrompt = buildUnifiedTranscriptionUserPrompt({
+      fileName,
+      pageRangeLabel,
+      underlineHints,
+    });
 
     const waitMs = sharedModelPool.getEarliestReadyWaitMs();
     if (waitMs > 0) {
@@ -530,11 +966,11 @@ Rules:
     const outcome = await executeWithModelPool({
       ai,
       maxRounds: 4,
-      timeoutMs: 45000,
+      timeoutMs: 65000,
       respectCooldownGate: false,
       pauseBetweenRounds: true,
       pauseBetweenModelsMs: 0,
-      buildTimeoutMessage: (modelName) => `Timeout after 45s on ${modelName}`,
+      buildTimeoutMessage: (modelName) => `Timeout after 65s on ${modelName}`,
       generateForModel: async (modelName, client) => {
         const response = await client.models.generateContent({
           model: modelName,
@@ -587,7 +1023,7 @@ Rules:
       throw new Error("ملف المصدر غير موجود على القرص.");
     }
 
-    const fileBuffer = fs.readFileSync(sourcePath);
+    let fileBuffer: Buffer | null = fs.readFileSync(sourcePath);
     const startedAt = meta.startedAt || Date.now();
     meta.status = "running";
     meta.startedAt = startedAt;
@@ -614,6 +1050,7 @@ Rules:
       meta.ocrPages = 1;
       meta.digitalPages = 0;
       meta.totalBatches = 1;
+      meta.etaSeconds = 9;
       meta.currentPhaseLabel = "تحويل الصورة ضوئياً بدقة فائقة...";
       this.writeMeta(meta);
 
@@ -633,6 +1070,7 @@ Rules:
         savedPages["1"] = md;
         this.writeSavedPages(id, savedPages);
       }
+      fileBuffer = null;
       digitalCount = 0;
       ocrCount = 1;
       meta.completedPages = 1;
@@ -640,30 +1078,42 @@ Rules:
       meta.percentage = 90;
       this.writeMeta(meta);
     } else if (isPdf) {
-      // Phase 1: Per-Page Digital Triage using pdf-parse + pdfUnderlineExtractor
+      // Phase 1: Unified Single-Pass Coordinate-Aware Triage (Text + RTL Tables + Gap Spaces + Vector Underlines)
       let rawPageTexts: string[] = [];
-      const parser = new PDFParse({ data: new Uint8Array(fileBuffer) });
-      try {
-        let underlineTimer: ReturnType<typeof setTimeout> | undefined;
-        const [parsed, underlineRes] = await Promise.all([
-          parser.getText({ lineThreshold: 4 }),
-          Promise.race([
-            detectPdfUnderlines(fileBuffer).catch(() => ({ pages: [], totalUnderlines: 0 })),
-            new Promise<{ pages: PageDetectedUnderlines[]; totalUnderlines: number }>((resolve) => {
-              underlineTimer = setTimeout(() => resolve({ pages: [], totalUnderlines: 0 }), 6000);
+      let structuredPageMarkdowns: Array<string | null> = [];
+
+      const structured = await extractPdfStructure(fileBuffer).catch(() => null);
+      if (structured && structured.pages.length > 0) {
+        totalPages = structured.totalPages;
+        detectedUnderlines = structured.underlinePages;
+        rawPageTexts = structured.pages.map((p) => p.rawText);
+        structuredPageMarkdowns = structured.pages.map((p) => p.markdownText);
+      } else {
+        // Fallback if pdfjs coordinate structure was empty
+        const parser = new PDFParse({ data: new Uint8Array(fileBuffer) });
+        try {
+          let underlineTimer: ReturnType<typeof setTimeout> | undefined;
+          const [parsed, underlineRes] = await Promise.all([
+            parser.getText({ lineThreshold: 4 }),
+            Promise.race([
+              detectPdfUnderlines(fileBuffer).catch(() => ({ pages: [], totalUnderlines: 0 })),
+              new Promise<{ pages: PageDetectedUnderlines[]; totalUnderlines: number }>((resolve) => {
+                underlineTimer = setTimeout(() => resolve({ pages: [], totalUnderlines: 0 }), 6000);
+              }),
+            ]).finally(() => {
+              if (underlineTimer) clearTimeout(underlineTimer);
             }),
-          ]).finally(() => {
-            if (underlineTimer) clearTimeout(underlineTimer);
-          }),
-        ]);
-        detectedUnderlines = underlineRes.pages || [];
-        rawPageTexts =
-          parsed.pages && parsed.pages.length > 0
-            ? parsed.pages.map((p) => p.text)
-            : [parsed.text || ""];
-        totalPages = Math.max(rawPageTexts.length, parsed.total || 1);
-      } finally {
-        await parser.destroy();
+          ]);
+          detectedUnderlines = underlineRes.pages || [];
+          rawPageTexts =
+            parsed.pages && parsed.pages.length > 0
+              ? parsed.pages.map((p) => p.text)
+              : [parsed.text || ""];
+          totalPages = Math.max(rawPageTexts.length, parsed.total || 1);
+          structuredPageMarkdowns = rawPageTexts.map(() => null);
+        } finally {
+          await parser.destroy();
+        }
       }
 
       const underlineMap = new Map<number, string[]>();
@@ -671,16 +1121,27 @@ Rules:
         if (u.underlinedPhrases.length > 0) underlineMap.set(u.pageNumber, u.underlinedPhrases);
       }
 
-      const srcPdf = await PDFDocument.load(fileBuffer, { ignoreEncryption: true });
-      totalPages = Math.max(totalPages, srcPdf.getPageCount());
+      const repeatedBanners = detectRepeatedPageBanners(rawPageTexts);
+      const rangeStart = meta.pageRange
+        ? Math.max(1, Math.min(totalPages, meta.pageRange.startPage))
+        : 1;
+      const rangeEnd = meta.pageRange
+        ? Math.max(rangeStart, Math.min(totalPages, meta.pageRange.endPage))
+        : totalPages;
+      const targetPageCount = rangeEnd - rangeStart + 1;
 
       const ocrPageNumbers: number[] = [];
-      for (let p = 1; p <= totalPages; p++) {
+      for (let p = rangeStart; p <= rangeEnd; p++) {
         const rawText = rawPageTexts[p - 1] || "";
-        if (isPageDigitalClean(rawText)) {
+        const prebuiltMd = structuredPageMarkdowns[p - 1];
+        if (isPageDigitalClean(rawText, repeatedBanners)) {
           digitalCount++;
           if (!savedPages[String(p)]) {
-            savedPages[String(p)] = formatDigitalPageToMarkdown(rawText, underlineMap.get(p) || []);
+            const rawMd =
+              prebuiltMd && prebuiltMd.trim().length > 0
+                ? prebuiltMd
+                : formatDigitalPageToMarkdown(rawText, underlineMap.get(p) || []);
+            savedPages[String(p)] = stripRepeatedBannerLines(rawMd, repeatedBanners);
           }
         } else {
           ocrCount++;
@@ -694,27 +1155,42 @@ Rules:
       this.writeSavedPages(id, savedPages);
 
       const maxPagesLimit = this.governance?.getSiteControls().globalLimits.maxPagesPerConversion || 0;
-      if (maxPagesLimit > 0 && totalPages > maxPagesLimit) {
+      if (maxPagesLimit > 0 && targetPageCount > maxPagesLimit) {
         throw new Error(
-          `يتجاوز عدد صفحات المستند (${totalPages} صفحة) الحد الأقصى المسموح به من الإدارة (${maxPagesLimit} صفحة).`
+          `يتجاوز عدد الصفحات المطلوبة (${targetPageCount} صفحة) الحد الأقصى المسموح به من الإدارة (${maxPagesLimit} صفحة).`
         );
       }
 
-      const batches = batchScannedPageNumbers(ocrPageNumbers, 3);
-      meta.totalPages = totalPages;
+      const adaptiveBatchSize =
+        ocrPageNumbers.length > 40 ? 5 : ocrPageNumbers.length > 16 ? 4 : 3;
+      const batches = batchScannedPageNumbers(ocrPageNumbers, adaptiveBatchSize);
+      meta.totalPages = targetPageCount;
       meta.digitalPages = digitalCount;
       meta.ocrPages = ocrCount;
-      meta.completedPages = Object.keys(savedPages).filter((k) => savedPages[k] !== undefined).length;
+      meta.completedPages = Object.keys(savedPages).filter((k) => {
+        const n = Number(k);
+        return savedPages[k] !== undefined && n >= rangeStart && n <= rangeEnd;
+      }).length;
       meta.totalBatches = batches.length;
       meta.completedBatches = 0;
       meta.percentage =
-        totalPages > 0
-          ? Math.max(12, Math.round((meta.completedPages / totalPages) * 85))
+        targetPageCount > 0
+          ? Math.max(12, Math.round((meta.completedPages / targetPageCount) * 85))
           : 50;
+      // Set an immediate, calibrated ETA right after Phase 1 triage before batch 1 even finishes
+      meta.etaSeconds =
+        batches.length === 0
+          ? 2
+          : Math.max(
+              6,
+              Math.round(
+                batches.length * (adaptiveBatchSize === 5 ? 9.5 : adaptiveBatchSize === 4 ? 8.5 : 7.5) + 2
+              )
+            );
       meta.currentPhaseLabel =
         ocrPageNumbers.length === 0
-          ? `تم استخراج جميع الصفحات الرقمية (${digitalCount}/${totalPages}) مباشرةً بسرعتها القصوى بدون استهلاك حصة!`
-          : `فرز الصفحات: ${digitalCount} صفحة رقمية فورية · ${ocrPageNumbers.length} صفحة مصوّرة عبر ${batches.length} دفعات`;
+          ? `تم استخراج جميع الصفحات الرقمية (${digitalCount}/${totalPages}) مباشرةً بأقصى سرعة`
+          : `فرز الصفحات: ${digitalCount} رقمية فورية · ${ocrPageNumbers.length} مصوّرة عبر ${batches.length} دفعات`;
       this.writeMeta(meta);
 
       if (
@@ -727,50 +1203,61 @@ Rules:
         );
       }
 
-      // Phase 2: Adaptive Free-Model Vision OCR strictly for scanned/incomplete pages
-      const batchDurations: number[] = [];
-      for (let bIdx = 0; bIdx < batches.length; bIdx++) {
-        if (this.isPaused(id)) return;
+      // Phase 2: Only load pdf-lib PDFDocument when scanned pages actually require splitting for Vision OCR!
+      if (batches.length > 0) {
+        let srcPdf: PDFDocument | null = await PDFDocument.load(fileBuffer, { ignoreEncryption: true });
+        totalPages = Math.max(totalPages, srcPdf.getPageCount());
+        fileBuffer = null; // Free raw Buffer immediately once PDFDocument holds parsed pages
 
-        const batchPages = batches[bIdx];
-        const rangeLabel =
-          batchPages.length === 1
-            ? `${batchPages[0]}`
-            : `${batchPages[0]}-${batchPages[batchPages.length - 1]}`;
+        const batchDurations: number[] = [];
+        for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+          if (this.isPaused(id)) return;
 
-        meta.currentPageRange = rangeLabel;
-        meta.currentPhaseLabel = `تفريغ الصفحات المصوّرة (${rangeLabel}) من إجمالي ${totalPages} صفحة (الدفعة ${bIdx + 1}/${batches.length})...`;
-        this.writeMeta(meta);
+          const batchPages = batches[bIdx];
+          const rangeLabel =
+            batchPages.length === 1
+              ? `${batchPages[0]}`
+              : `${batchPages[0]}-${batchPages[batchPages.length - 1]}`;
 
-        const batchStart = Date.now();
-        await this.processPdfPageBatchWithBisection(
-          srcPdf,
-          batchPages,
-          savedPages,
-          underlineMap,
-          meta.fileName
-        );
-        batchDurations.push(Date.now() - batchStart);
+          meta.currentPageRange = rangeLabel;
+          meta.currentPhaseLabel = `تفريغ الصفحات المصوّرة (${rangeLabel}) من إجمالي ${totalPages} صفحة (الدفعة ${bIdx + 1}/${batches.length})...`;
+          this.writeMeta(meta);
 
-        // Save after every batch so tab/laptop shutdown never loses progress
-        this.writeSavedPages(id, savedPages);
+          const batchStart = Date.now();
+          await this.processPdfPageBatchWithBisection(
+            srcPdf,
+            batchPages,
+            savedPages,
+            underlineMap,
+            meta.fileName
+          );
+          batchDurations.push(Date.now() - batchStart);
 
-        const doneCount = Object.keys(savedPages).filter((k) => savedPages[k] !== undefined).length;
-        const avgBatchMs =
-          batchDurations.reduce((a, b) => a + b, 0) / Math.max(1, batchDurations.length);
-        const remainingBatches = batches.length - (bIdx + 1);
-        const etaSec = remainingBatches > 0 ? Math.ceil((remainingBatches * (avgBatchMs + 2200)) / 1000) : 2;
+          // Save after every batch so tab/browser shutdown never loses progress
+          this.writeSavedPages(id, savedPages);
 
-        meta.completedBatches = bIdx + 1;
-        meta.completedPages = doneCount;
-        meta.percentage = Math.min(92, Math.max(15, Math.round((doneCount / Math.max(1, totalPages)) * 90)));
-        meta.etaSeconds = etaSec;
-        this.writeMeta(meta);
+          const doneCount = Object.keys(savedPages).filter((k) => savedPages[k] !== undefined).length;
+          const avgBatchMs =
+            batchDurations.reduce((a, b) => a + b, 0) / Math.max(1, batchDurations.length);
+          const remainingBatches = batches.length - (bIdx + 1);
+          const etaSec = remainingBatches > 0 ? Math.ceil((remainingBatches * (avgBatchMs + 500)) / 1000) : 2;
 
-        // Gentle pacing between vision batches to respect free RPM limits sustainably
-        if (bIdx < batches.length - 1) {
-          await new Promise((r) => setTimeout(r, 2000));
+          meta.completedBatches = bIdx + 1;
+          meta.completedPages = doneCount;
+          meta.percentage = Math.min(92, Math.max(15, Math.round((doneCount / Math.max(1, totalPages)) * 90)));
+          meta.etaSeconds = etaSec;
+          this.writeMeta(meta);
+
+          // Adaptive pacing: zero artificial 2s stall when multiple free models are ready
+          if (bIdx < batches.length - 1) {
+            const readyWait = sharedModelPool.getEarliestReadyWaitMs();
+            const delayMs = readyWait > 0 ? Math.min(2000, readyWait + 150) : 250;
+            await new Promise((r) => setTimeout(r, delayMs));
+          }
         }
+        srcPdf = null;
+      } else {
+        fileBuffer = null;
       }
     } else {
       throw new Error("نوع الملف غير مدعوم للمعالجة الخلفية على الخادم. يرجى رفع ملف PDF أو صورة.");
@@ -784,22 +1271,45 @@ Rules:
     meta.etaSeconds = 1;
     this.writeMeta(meta);
 
-    const orderedPages: string[] = [];
-    for (let p = 1; p <= totalPages; p++) {
-      orderedPages.push((savedPages[String(p)] || "").trim());
+    const underlineByPage = new Map<number, string[]>();
+    for (const u of detectedUnderlines) {
+      if (u.underlinedPhrases.length > 0) {
+        underlineByPage.set(u.pageNumber, u.underlinedPhrases);
+      }
     }
 
-    let merged = orderedPages.filter((t) => t.length > 0).join(`\n\n${PAGE_BREAK_MARKER}\n\n`);
-    merged = normalizeCombiningUnderlines(merged);
-    merged = toStandardArabicCore(merged);
-    merged = polishBilingualBoundariesCore(merged);
-    if (detectedUnderlines.length > 0) {
-      merged = applyVerifiedUnderlinesToMarkdown(merged, detectedUnderlines, false);
+    const finalRangeStart = meta.pageRange
+      ? Math.max(1, Math.min(totalPages, meta.pageRange.startPage))
+      : 1;
+    const finalRangeEnd = meta.pageRange
+      ? Math.max(finalRangeStart, Math.min(totalPages, meta.pageRange.endPage))
+      : totalPages;
+    const effectiveTotalPages = isPdf ? finalRangeEnd - finalRangeStart + 1 : totalPages;
+
+    const orderedPages: string[] = [];
+    for (let p = finalRangeStart; p <= finalRangeEnd; p++) {
+      let pageMd = (savedPages[String(p)] || "").trim();
+      if (!pageMd) continue;
+      pageMd = normalizeCombiningUnderlines(pageMd);
+      pageMd = toStandardArabicCore(pageMd);
+      pageMd = polishBilingualBoundariesCore(pageMd);
+      const pageUnderlines =
+        underlineByPage.get(p) ||
+        (effectiveTotalPages === 1 && detectedUnderlines.length > 0
+          ? detectedUnderlines.flatMap((u) => u.underlinedPhrases)
+          : []);
+      if (pageUnderlines.length > 0) {
+        pageMd = applyVerifiedUnderlinesToPageText(pageMd, pageUnderlines, false);
+      }
+      orderedPages.push(pageMd);
     }
+
+    const merged = orderedPages.join(`\n\n${PAGE_BREAK_MARKER}\n\n`);
 
     const qaRefined = runFullRefinementPipeline(merged);
-    const finalMarkdown = qaRefined.markdown || merged;
+    const finalMarkdown = sanitizeMarkdownOutput(qaRefined.markdown || merged);
     const plainText = markdownToPlainTextCore(finalMarkdown);
+    totalPages = effectiveTotalPages;
     const isRtl =
       meta.direction === "rtl"
         ? true
@@ -810,7 +1320,10 @@ Rules:
     let docTitle = meta.title || meta.fileName.replace(/\.[^/.]+$/, "");
     const hMatch = finalMarkdown.match(/^#+\s+(.+)$/m);
     if (hMatch && hMatch[1]) {
-      const candidate = hMatch[1].replace(/[*_#`]/g, "").trim();
+      const candidate = hMatch[1]
+        .replace(/<\/?(?:u|ins|mark|sup|sub|s)(?:\s[^>]*)?>/gi, "")
+        .replace(/[*_#`]/g, "")
+        .trim();
       if (candidate.length > 2 && candidate.length < 90) {
         docTitle = candidate;
       }
@@ -933,15 +1446,56 @@ Rules:
       hints
     );
 
-    const splitPages = batchMarkdown.split(/\n*---PAGE_BREAK---\n*/);
+    const rawSplits = batchMarkdown
+      .split(/\n*---PAGE_BREAK---\n*/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    const substantiveChars = (batchMarkdown || "")
+      .replace(/---PAGE_BREAK---|\s+/g, "")
+      .length;
+    const isMissingPageBreaksAndThin =
+      pageNumbers.length > 1 &&
+      rawSplits.length === 1 &&
+      substantiveChars < pageNumbers.length * 100;
+
+    if (
+      pageNumbers.length > 1 &&
+      (substantiveChars < pageNumbers.length * 45 || isMissingPageBreaksAndThin)
+    ) {
+      console.warn(
+        `[BackgroundJob] Sparse/incomplete multi-page OCR output (${substantiveChars} chars, ${rawSplits.length}/${pageNumbers.length} splits). Bisecting batch for full fidelity.`
+      );
+      const mid = Math.ceil(pageNumbers.length / 2);
+      await this.processPdfPageBatchWithBisection(
+        srcPdf,
+        pageNumbers.slice(0, mid),
+        savedPages,
+        underlineMap,
+        fileName
+      );
+      await this.processPdfPageBatchWithBisection(
+        srcPdf,
+        pageNumbers.slice(mid),
+        savedPages,
+        underlineMap,
+        fileName
+      );
+      return;
+    }
+
     if (pageNumbers.length === 1) {
       savedPages[String(pageNumbers[0])] = batchMarkdown;
-    } else if (splitPages.length >= pageNumbers.length) {
-      for (let i = 0; i < pageNumbers.length; i++) {
-        savedPages[String(pageNumbers[i])] = (splitPages[i] || "").trim();
+    } else if (rawSplits.length >= pageNumbers.length) {
+      for (let i = 0; i < pageNumbers.length - 1; i++) {
+        savedPages[String(pageNumbers[i])] = rawSplits[i] || "";
       }
+      // Never discard trailing sections if an extra PAGE_BREAK (e.g. mid-page exam break) was emitted
+      savedPages[String(pageNumbers[pageNumbers.length - 1])] = rawSplits
+        .slice(pageNumbers.length - 1)
+        .join(`\n\n${PAGE_BREAK_MARKER}\n\n`);
     } else {
-      // Distribute proportionally if model omitted inner PAGE_BREAK tags
+      // Preserve complete batch content inside first slot if model omitted inner PAGE_BREAK tags
       savedPages[String(pageNumbers[0])] = batchMarkdown;
       for (let i = 1; i < pageNumbers.length; i++) {
         savedPages[String(pageNumbers[i])] = "";
@@ -953,48 +1507,66 @@ Rules:
 export function registerBackgroundJobRoutes(
   app: Express,
   projectRoot: string,
-  getGeminiClient: () => GoogleGenAI
+  getGeminiClient: () => GoogleGenAI,
+  adminAuth?: { isAuthenticated: (req: Request) => boolean }
 ): BackgroundJobManager {
   const manager = new BackgroundJobManager(projectRoot, getGeminiClient);
   manager.initAndRecover();
 
+  const resolveCaller = (req: Request): { clientId?: string; isAdmin: boolean } => {
+    const isAdmin = Boolean(adminAuth?.isAuthenticated(req));
+    const governance = manager.getGovernanceManager();
+    if (governance) {
+      const identity = governance.extractClientIdentity(req);
+      return { clientId: identity.clientId, isAdmin };
+    }
+    const headerClient = typeof req.headers["x-client-id"] === "string"
+      ? req.headers["x-client-id"].trim().slice(0, 80)
+      : undefined;
+    return { clientId: headerClient || undefined, isAdmin };
+  };
+
+  const canAccessJob = (
+    meta: BackgroundJobMeta | null,
+    caller: { clientId?: string; isAdmin: boolean }
+  ): boolean => {
+    if (!meta) return false;
+    if (caller.isAdmin) return true;
+    if (!meta.clientId) return !caller.clientId;
+    return Boolean(caller.clientId && meta.clientId === caller.clientId);
+  };
+
   const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 220 * 1024 * 1024 },
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, manager.getUploadsTempDir()),
+      filename: (_req, _file, cb) =>
+        cb(null, `direct_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.bin`),
+    }),
+    limits: { fileSize: MAX_SERVER_UPLOAD_BYTES },
   });
 
-  app.post("/api/jobs", upload.single("file"), async (req: Request, res: Response) => {
+  // Resumable Multi-Chunk Upload API (bypasses Cloud Run/proxy ~32MB HTTP request cap for multi-volume/merged PDFs up to 1GB)
+  app.post("/api/jobs/upload/init", (req: Request, res: Response) => {
     try {
-      let fileBuffer: Buffer | null = null;
-      let fileName = "document.pdf";
-      let mimeType = "application/pdf";
+      const fileName = String(req.body?.fileName || "document.pdf");
+      const fileSize = Number(req.body?.fileSize || 0);
+      const mimeType = String(req.body?.mimeType || "application/pdf");
       const directionRaw = String(req.body?.direction || "auto");
       const direction =
         directionRaw === "rtl" || directionRaw === "ltr" ? directionRaw : "auto";
+      const pageRange = parseJobPageRange(req.body?.pageRange);
+      const totalChunks = Math.max(1, Number(req.body?.totalChunks || 1));
 
-      if (req.file && req.file.buffer) {
-        fileBuffer = req.file.buffer;
-        fileName = req.file.originalname || "document.pdf";
-        mimeType = req.file.mimetype || "application/pdf";
-      } else if (typeof req.body?.fileBase64 === "string" && req.body.fileBase64.length > 0) {
-        const clean = req.body.fileBase64.replace(/^data:[^;]+;base64,/, "");
-        fileBuffer = Buffer.from(clean, "base64");
-        fileName = String(req.body.fileName || "document.pdf");
-        mimeType = String(req.body.mimeType || "application/pdf");
-      }
-
-      if (!fileBuffer || fileBuffer.byteLength < 8) {
-        return res.status(400).json({
-          success: false,
-          error: "يرجى إرفاق ملف PDF أو صورة صالحة.",
-        });
+      if (!Number.isFinite(fileSize) || fileSize < 8) {
+        return res.status(400).json({ success: false, error: "يرجى إرفاق ملف PDF أو صورة صالحة." });
       }
 
       const governance = manager.getGovernanceManager();
       const identity = governance?.extractClientIdentity(req);
+      const caller = resolveCaller(req);
       if (governance && identity) {
         const authz = governance.checkActionAllowed(identity, "background_job", {
-          fileSizeBytes: fileBuffer.byteLength,
+          fileSizeBytes: fileSize,
           fileName,
           operation: "background-job",
         });
@@ -1008,42 +1580,291 @@ export function registerBackgroundJobRoutes(
         }
       }
 
-      const job = manager.createJobFromBuffer({
-        fileBuffer,
+      const session = manager.initUploadSession({
         fileName,
+        fileSize,
         mimeType,
         direction,
+        pageRange,
+        totalChunks,
+        clientId: identity?.clientId || caller.clientId,
         ...(identity
           ? {
-              clientId: identity.clientId,
               clientIp: identity.ip,
               clientDevice: identity.deviceLabel,
             }
           : {}),
       });
 
-      return res.status(201).json({ success: true, job });
+      return res.json({ success: true, ...session });
     } catch (err: any) {
-      return res.status(500).json({
+      logServerError("jobs.upload.init", err);
+      return res.status(400).json({
         success: false,
-        error: err?.message || "تعذر إنشاء مهمة المعالجة الخلفية.",
+        error: toSafeClientError(err, "تعذر تهيئة رفع الملف الكبير."),
       });
     }
   });
 
-  app.get("/api/jobs", (_req: Request, res: Response) => {
+  app.post(
+    "/api/jobs/upload/chunk",
+    express.raw({ type: "*/*", limit: "24mb" }),
+    (req: Request, res: Response) => {
+      try {
+        const uploadId = String(req.headers["x-upload-id"] || req.query.uploadId || "");
+        const chunkIndex = Number(req.headers["x-chunk-index"] ?? req.query.chunkIndex ?? 0);
+        const offsetHeader = req.headers["x-chunk-offset"] ?? req.query.offset;
+        const offset =
+          offsetHeader !== undefined && offsetHeader !== ""
+            ? Number(offsetHeader)
+            : undefined;
+        const chunkBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
+
+        if (!uploadId || !Number.isFinite(chunkIndex) || chunkIndex < 0) {
+          return res.status(400).json({ success: false, error: "معرف جلسة الرفع أو الجزء غير صالح." });
+        }
+        if (chunkBuf.byteLength === 0) {
+          return res.status(400).json({ success: false, error: "محتوى الجزء المرفوع فارغ." });
+        }
+
+        const caller = resolveCaller(req);
+        const sessionInfo = manager.getUploadSessionInfo(uploadId);
+        if (sessionInfo?.clientId && !caller.isAdmin && sessionInfo.clientId !== caller.clientId) {
+          return res.status(403).json({ success: false, error: "غير مصرح لك بالوصول إلى جلسة الرفع هذه." });
+        }
+
+        const progress = manager.appendUploadChunk(uploadId, chunkIndex, chunkBuf, offset);
+        return res.json({ success: true, ...progress });
+      } catch (err: any) {
+        logServerError("jobs.upload.chunk", err);
+        return res.status(400).json({
+          success: false,
+          error: toSafeClientError(err, "فشل حفظ جزء الملف."),
+        });
+      }
+    }
+  );
+
+  app.post("/api/jobs/upload/complete", (req: Request, res: Response) => {
     try {
-      const jobs = manager.listJobs();
+      const uploadId = String(req.body?.uploadId || "");
+      if (!uploadId) {
+        return res.status(400).json({ success: false, error: "معرف جلسة الرفع مطلوب." });
+      }
+      const info = manager.getUploadSessionInfo(uploadId);
+      const caller = resolveCaller(req);
+      if (info?.clientId && !caller.isAdmin && info.clientId !== caller.clientId) {
+        return res.status(403).json({ success: false, error: "غير مصرح لك بإكمال جلسة الرفع هذه." });
+      }
+      const governance = manager.getGovernanceManager();
+      const identity = governance?.extractClientIdentity(req);
+      if (info && governance && identity) {
+        const authz = governance.checkActionAllowed(identity, "background_job", {
+          fileSizeBytes: Math.max(info.fileSize, info.receivedBytes),
+          fileName: info.fileName,
+          operation: "background-job",
+        });
+        if (!authz.allowed) {
+          return res.status(authz.status).json({
+            success: false,
+            blocked: true,
+            blockScope: authz.blockScope,
+            error: authz.error,
+          });
+        }
+      }
+      const job = manager.completeUploadSession(uploadId);
+      return res.status(201).json({ success: true, job });
+    } catch (err: any) {
+      logServerError("jobs.upload.complete", err);
+      return res.status(400).json({
+        success: false,
+        error: toSafeClientError(err, "تعذر إكمال تجميع الملف."),
+      });
+    }
+  });
+
+  app.post("/api/jobs", upload.single("file"), async (req: Request, res: Response) => {
+    let tempUploadedPath: string | undefined;
+    try {
+      let fileBuffer: Buffer | null = null;
+      let fileName = "document.pdf";
+      let mimeType = "application/pdf";
+      let fileSize = 0;
+      const directionRaw = String(req.body?.direction || "auto");
+      const direction =
+        directionRaw === "rtl" || directionRaw === "ltr" ? directionRaw : "auto";
+      const pageRange = parseJobPageRange(req.body?.pageRange);
+
+      if (req.file && req.file.path) {
+        tempUploadedPath = req.file.path;
+        fileSize = req.file.size;
+        const rawName = req.file.originalname || "document.pdf";
+        if (!/[^\u0000-\u00FF]/.test(rawName)) {
+          const utf8Candidate = Buffer.from(rawName, "latin1").toString("utf8");
+          if (
+            utf8Candidate &&
+            !utf8Candidate.includes("\uFFFD") &&
+            Buffer.from(utf8Candidate, "utf8").toString("latin1") === rawName
+          ) {
+            fileName = utf8Candidate;
+          } else {
+            fileName = rawName;
+          }
+        } else {
+          fileName = rawName;
+        }
+        mimeType = req.file.mimetype || "application/pdf";
+      } else if (req.file && req.file.buffer) {
+        fileBuffer = req.file.buffer;
+        fileSize = fileBuffer.byteLength;
+        fileName = req.file.originalname || "document.pdf";
+        mimeType = req.file.mimetype || "application/pdf";
+      } else if (typeof req.body?.fileBase64 === "string" && req.body.fileBase64.length > 0) {
+        const clean = req.body.fileBase64.replace(/^data:[^;]+;base64,/, "");
+        fileBuffer = Buffer.from(clean, "base64");
+        fileSize = fileBuffer.byteLength;
+        fileName = String(req.body.fileName || "document.pdf");
+        mimeType = String(req.body.mimeType || "application/pdf");
+      }
+
+      if (fileSize < 8) {
+        if (tempUploadedPath) {
+          try { fs.rmSync(tempUploadedPath, { force: true }); } catch {}
+        }
+        return res.status(400).json({
+          success: false,
+          error: "يرجى إرفاق ملف PDF أو صورة صالحة.",
+        });
+      }
+
+      // Validate file magic bytes before queueing
+      let headerBuf: Buffer;
+      if (tempUploadedPath) {
+        headerBuf = Buffer.alloc(Math.min(1024, fileSize));
+        const fd = fs.openSync(tempUploadedPath, "r");
+        try {
+          fs.readSync(fd, headerBuf, 0, headerBuf.length, 0);
+        } finally {
+          fs.closeSync(fd);
+        }
+      } else {
+        headerBuf = fileBuffer!.subarray(0, Math.min(1024, fileBuffer!.length));
+      }
+      const sigCheck = validateUploadedFileSignature(headerBuf, fileName, mimeType);
+      if (!sigCheck.valid) {
+        if (tempUploadedPath) {
+          try { fs.rmSync(tempUploadedPath, { force: true }); } catch {}
+        }
+        return res.status(400).json({
+          success: false,
+          error: sigCheck.error || "صيغة الملف غير مدعومة أو تالفة.",
+        });
+      }
+      mimeType = sigCheck.detectedMime || mimeType;
+
+      const governance = manager.getGovernanceManager();
+      const identity = governance?.extractClientIdentity(req);
+      const caller = resolveCaller(req);
+      if (governance && identity) {
+        const authz = governance.checkActionAllowed(identity, "background_job", {
+          fileSizeBytes: fileSize,
+          fileName,
+          operation: "background-job",
+        });
+        if (!authz.allowed) {
+          if (tempUploadedPath) {
+            try { fs.rmSync(tempUploadedPath, { force: true }); } catch {}
+          }
+          return res.status(authz.status).json({
+            success: false,
+            blocked: true,
+            blockScope: authz.blockScope,
+            error: authz.error,
+          });
+        }
+      }
+
+      const ownerClientId = identity?.clientId || caller.clientId;
+      const job = tempUploadedPath
+        ? manager.createJobFromFilePath({
+            sourceFilePath: tempUploadedPath,
+            fileSize,
+            fileName,
+            mimeType,
+            direction,
+            pageRange,
+            ...(ownerClientId ? { clientId: ownerClientId } : {}),
+            ...(identity
+              ? {
+                  clientIp: identity.ip,
+                  clientDevice: identity.deviceLabel,
+                }
+              : {}),
+          })
+        : manager.createJobFromBuffer({
+            fileBuffer: fileBuffer!,
+            fileName,
+            mimeType,
+            direction,
+            pageRange,
+            ...(ownerClientId ? { clientId: ownerClientId } : {}),
+            ...(identity
+              ? {
+                  clientIp: identity.ip,
+                  clientDevice: identity.deviceLabel,
+                }
+              : {}),
+          });
+
+      tempUploadedPath = undefined;
+      return res.status(201).json({ success: true, job });
+    } catch (err: any) {
+      if (tempUploadedPath) {
+        try { fs.rmSync(tempUploadedPath, { force: true }); } catch {}
+      }
+      const errorId = logServerError("jobs.create", err);
+      return res.status(500).json({
+        success: false,
+        error: "تعذر إنشاء مهمة المعالجة الخلفية. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
+      });
+    }
+  });
+
+  // Real-time Server-Sent Events (SSE) Direct Listening stream for caller's background jobs
+  app.get("/api/jobs/stream", (req: Request, res: Response) => {
+    const caller = resolveCaller(req);
+    const unsubscribe = manager.subscribeSse(res, caller.clientId, caller.isAdmin);
+    req.on("close", () => {
+      unsubscribe();
+    });
+  });
+
+  app.get("/api/jobs", (req: Request, res: Response) => {
+    try {
+      const caller = resolveCaller(req);
+      const jobs = caller.isAdmin
+        ? manager.listJobs()
+        : caller.clientId
+          ? manager.listJobs(caller.clientId)
+          : manager.listJobs();
       return res.json({ success: true, jobs });
     } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message });
+      const errorId = logServerError("jobs.list", err);
+      return res.status(500).json({
+        success: false,
+        error: "تعذر جلب قائمة المهام حالياً.",
+        requestId: errorId,
+      });
     }
   });
 
   app.get("/api/jobs/:id", (req: Request, res: Response) => {
     try {
+      const caller = resolveCaller(req);
       const detail = manager.getJobDetail(req.params.id);
-      if (!detail.meta) {
+      if (!detail.meta || !canAccessJob(detail.meta, caller)) {
         return res.status(404).json({ success: false, error: "المهمة غير موجودة." });
       }
       return res.json({
@@ -1053,20 +1874,26 @@ export function registerBackgroundJobRoutes(
         partialMarkdown: detail.partialMarkdown,
       });
     } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message });
+      const errorId = logServerError("jobs.detail", err);
+      return res.status(500).json({
+        success: false,
+        error: "تعذر تحميل تفاصيل المهمة.",
+        requestId: errorId,
+      });
     }
   });
 
   app.get("/api/jobs/:id/download-docx", async (req: Request, res: Response) => {
     try {
+      const caller = resolveCaller(req);
       const detail = manager.getJobDetail(req.params.id);
-      if (!detail.meta || !detail.result) {
+      if (!detail.meta || !canAccessJob(detail.meta, caller) || !detail.result) {
         return res.status(404).json({ success: false, error: "النتيجة غير جاهزة بعد." });
       }
       const uint8 = await buildDocxBinary(
         {
           title: detail.result.title,
-          markdown: polishBilingualBoundariesCore(detail.result.markdown),
+          markdown: polishBilingualBoundariesCore(sanitizeMarkdownOutput(detail.result.markdown)),
           isRtl: detail.result.textDirection === "rtl",
           fontProfile:
             typeof req.query.fontProfile === "string"
@@ -1085,14 +1912,21 @@ export function registerBackgroundJobRoutes(
       );
       return res.send(Buffer.from(uint8));
     } catch (err: any) {
+      const errorId = logServerError("jobs.downloadDocx", err);
       return res.status(500).json({
         success: false,
-        error: err?.message || "تعذر تصدير ملف Word.",
+        error: "تعذر تصدير ملف Word. يرجى المحاولة مرة أخرى.",
+        requestId: errorId,
       });
     }
   });
 
   app.post("/api/jobs/:id/cancel", (req: Request, res: Response) => {
+    const caller = resolveCaller(req);
+    const detail = manager.getJobDetail(req.params.id);
+    if (!detail.meta || !canAccessJob(detail.meta, caller)) {
+      return res.status(404).json({ success: false, error: "المهمة غير موجودة." });
+    }
     const job = manager.pauseOrCancelJob(req.params.id);
     if (!job) {
       return res.status(404).json({ success: false, error: "المهمة غير موجودة." });
@@ -1101,6 +1935,11 @@ export function registerBackgroundJobRoutes(
   });
 
   app.post("/api/jobs/:id/resume", (req: Request, res: Response) => {
+    const caller = resolveCaller(req);
+    const detail = manager.getJobDetail(req.params.id);
+    if (!detail.meta || !canAccessJob(detail.meta, caller)) {
+      return res.status(404).json({ success: false, error: "المهمة غير موجودة." });
+    }
     const job = manager.resumeJob(req.params.id);
     if (!job) {
       return res.status(404).json({ success: false, error: "المهمة غير موجودة." });
@@ -1109,6 +1948,11 @@ export function registerBackgroundJobRoutes(
   });
 
   app.delete("/api/jobs/:id", (req: Request, res: Response) => {
+    const caller = resolveCaller(req);
+    const detail = manager.getJobDetail(req.params.id);
+    if (!detail.meta || !canAccessJob(detail.meta, caller)) {
+      return res.status(404).json({ success: false, error: "المهمة غير موجودة." });
+    }
     const deleted = manager.deleteJob(req.params.id);
     if (!deleted) {
       return res.status(404).json({ success: false, error: "المهمة غير موجودة." });

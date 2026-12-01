@@ -138,7 +138,9 @@ function stripPunctuationForComparison(str: string): string {
  * Detects questions and numbered items: 1. , ١. , (1) , (١) , أ- , ب-
  */
 function extractNumberedQuestions(text: string): string[] {
-  const matches = text.match(/(?:^|\n)\s*(?:\(?[\d١-٩]+\)?[.-]|\(?[أ-ي]\)?[.-])/gm);
+  const matches = text.match(
+    /(?:^|\n)\s*(?:س\s*[0-9٠-٩]+[:.\-)–—]?|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي\s+عشر|الثاني\s+عشر|[0-9٠-٩]+)[:.\-–—]?|\(?[0-9٠-٩]+\)?[.)\-–—]|\(?[أ-ي]\)?[.)\-–—])/gm
+  );
   return matches ? matches.map(m => m.trim()) : [];
 }
 
@@ -338,7 +340,7 @@ export function runMicroscopicAudit(sourceText: string, targetText: string): Mic
   const sourceQuestions = extractNumberedQuestions(sourceText);
   const targetQuestions = extractNumberedQuestions(targetText);
 
-  const footnotesCount = (targetText.match(/\[\^\d+\]/g) || []).length;
+  const footnotesCount = (targetText.match(/\[\^[^\]]+\](?!:)/g) || []).length;
   const tablesCount = (targetText.match(/\|[\s\S]*?\|[\s\S]*?\n\|(?:\s*:?-+:?\s*\|)+/g) || []).length;
 
   // Quranic & Fiqh Audits

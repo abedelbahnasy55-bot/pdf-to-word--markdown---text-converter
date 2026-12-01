@@ -1,4 +1,6 @@
 export type UserAccessMode = 'active' | 'block_conversions' | 'block_site';
+export type UserRoleTier = 'standard' | 'vip' | 'restricted';
+export type ConversionOrigin = 'pre_publish' | 'live';
 export type ConversionStatus =
   | 'started'
   | 'processing'
@@ -7,6 +9,13 @@ export type ConversionStatus =
   | 'failed'
   | 'blocked';
 export type AnnouncementTone = 'info' | 'warning' | 'danger';
+export type BulkUserAction =
+  | 'activate'
+  | 'block_conversions'
+  | 'block_site'
+  | 'reset_quota'
+  | 'set_vip'
+  | 'set_standard';
 
 export interface AnnouncementBannerConfig {
   enabled: boolean;
@@ -20,6 +29,8 @@ export interface FeatureFlagsConfig {
   allowDocxExport: boolean;
   allowOcrFallback: boolean;
 }
+
+export type UserFeatureOverrides = Partial<FeatureFlagsConfig>;
 
 export interface GlobalLimitsConfig {
   maxPagesPerConversion: number;
@@ -36,6 +47,7 @@ export interface SiteControlsConfig {
   announcementBanner: AnnouncementBannerConfig;
   featureFlags: FeatureFlagsConfig;
   globalLimits: GlobalLimitsConfig;
+  blockedIps?: string[];
   updatedAt: number;
 }
 
@@ -46,6 +58,7 @@ export interface ClientPolicyState {
   siteEnabled: boolean;
   conversionsEnabled: boolean;
   accessMode: UserAccessMode;
+  role?: UserRoleTier;
   blockMessage: string;
   siteBlockMessage: string;
   conversionBlockMessage: string;
@@ -53,6 +66,8 @@ export interface ClientPolicyState {
   featureFlags: FeatureFlagsConfig;
   globalLimits: GlobalLimitsConfig;
   effectiveDailyPageLimit: number;
+  effectiveDailyConversionLimit?: number;
+  effectiveMaxPagesPerFile?: number;
   todayUsage: {
     date: string;
     conversions: number;
@@ -67,6 +82,7 @@ export interface TrackedUserView {
   clientId: string;
   displayName: string;
   adminNote: string;
+  role?: UserRoleTier;
   firstSeenAt: number;
   lastSeenAt: number;
   lastIp: string;
@@ -76,6 +92,9 @@ export interface TrackedUserView {
   accessMode: UserAccessMode;
   customBlockMessage: string;
   customDailyPageLimit: number;
+  customDailyConversionLimit?: number;
+  customMaxPagesPerFile?: number;
+  featureOverrides?: UserFeatureOverrides;
   blockMatchingIpToo: boolean;
   totalConversions: number;
   completedConversions: number;
@@ -106,8 +125,31 @@ export interface ConversionLogView {
   errorMessage?: string;
   blockReason?: string;
   jobId?: string;
+  historicalKey?: string;
+  origin?: ConversionOrigin;
   startedAt: number;
   completedAt?: number;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  timestamp: number;
+  action: string;
+  target: string;
+  summary: string;
+  actorIp: string;
+}
+
+export interface SystemHealthSnapshot {
+  uptimeSeconds: number;
+  memoryRssMb: number;
+  memoryHeapUsedMb: number;
+  nodeVersion: string;
+  storageBytes: number;
+  jobsFolderCount: number;
+  serverTimestamp: number;
+  prePublishBaselineCount: number;
+  prePublishBaselinePages: number;
 }
 
 export interface AdminOverviewSummary {
@@ -121,6 +163,17 @@ export interface AdminOverviewSummary {
   totalPagesConverted: number;
   todayConversions: number;
   todayPages: number;
+  prePublishConversions?: number;
+  prePublishPages?: number;
+  prePublishWords?: number;
+  liveConversions?: number;
+  livePages?: number;
+  totalWordsConverted?: number;
+  totalCharsConverted?: number;
+  totalBytesProcessed?: number;
+  totalDurationMs?: number;
+  avgDurationMs?: number;
+  blockedIpsCount?: number;
 }
 
 export interface AdminOverviewResponse {
@@ -129,4 +182,6 @@ export interface AdminOverviewResponse {
   summary: AdminOverviewSummary;
   users: TrackedUserView[];
   logs: ConversionLogView[];
+  adminAuditLogs?: AdminAuditEntry[];
+  systemHealth?: SystemHealthSnapshot;
 }

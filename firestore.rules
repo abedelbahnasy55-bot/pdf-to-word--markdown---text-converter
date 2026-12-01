@@ -1,0 +1,117 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isVerifiedOwner() {
+      return isSignedIn() &&
+        request.auth.token.email == "abedelbahnasy55@gmail.com" &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isRegisteredAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isAuthorizedAdmin() {
+      return isVerifiedOwner() || isRegisteredAdmin();
+    }
+
+    function isValidAdminVault(data) {
+      return data.keys().hasAll([
+          'salt',
+          'passwordHash',
+          'sessionVersion',
+          'updatedAt',
+          'updatedByUid',
+          'updatedByEmail'
+        ]) &&
+        data.keys().hasOnly([
+          'salt',
+          'passwordHash',
+          'sessionVersion',
+          'updatedAt',
+          'updatedByUid',
+          'updatedByEmail'
+        ]) &&
+        data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 128 &&
+        data.passwordHash is string && data.passwordHash.size() >= 64 && data.passwordHash.size() <= 256 &&
+        data.sessionVersion is int && data.sessionVersion >= 1 && data.sessionVersion <= 1000000 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+        data.updatedByEmail is string &&
+          data.updatedByEmail == request.auth.token.email &&
+          data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 200;
+    }
+
+    function isValidAdminGovernance(data) {
+      return data.keys().hasAll(['siteControlsJson', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['siteControlsJson', 'updatedAt', 'updatedByUid']) &&
+        data.siteControlsJson is string &&
+          data.siteControlsJson.size() >= 2 &&
+          data.siteControlsJson.size() <= 32768 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidAdminMemberFields(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role in ['owner', 'admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collections
+    // ===============================================================
+    match /admin_vault/{vaultId} {
+      allow get: if isAuthorizedAdmin() && vaultId == 'primary';
+      allow list: if false;
+      allow create, update: if isAuthorizedAdmin() &&
+        vaultId == 'primary' &&
+        isValidAdminVault(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /admin_governance/{docId} {
+      allow get: if isAuthorizedAdmin() && docId == 'primary';
+      allow list: if false;
+      allow create, update: if isAuthorizedAdmin() &&
+        docId == 'primary' &&
+        isValidAdminGovernance(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isVerifiedOwner() || (isSignedIn() && request.auth.uid == uid);
+      allow list: if isVerifiedOwner();
+      allow create: if isVerifiedOwner() &&
+        isValidId(uid) &&
+        isValidAdminMemberFields(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isVerifiedOwner() &&
+        isValidId(uid) &&
+        isValidAdminMemberFields(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isVerifiedOwner() && request.auth.uid != uid;
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

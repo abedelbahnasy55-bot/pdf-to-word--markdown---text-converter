@@ -1,12 +1,6 @@
-# حزمة أدوات التحويل البرمجية (CLI Batch Runner & MCP Server)
+# حزمة أدوات التحويل والترقيم الذكي (CLI Batch Runner & MCP Server v3.1.0)
 
-أدوات مستقلة عالية الكفاءة ومنخفضة استهلاك الذاكرة (< 80 ميغابايت RAM) لتحويل مكتبات الكتب الضخمة (150+ كتاباً، 10+ جيجابايت) إلى مستندات Word (`.docx`) و Markdown (`.md`) باحترافية وتطابق تام للرسم العثماني للآيات، والأبيات الشعرية، والجداول، وبادئات الأسئلة والأجوبة.
-
-> 💡 **تشغيل فوري وسلس (Instant Setup):**
-> تحتوي الحزمة على آلية تثبيت ذاتي مدمجة عند أول تشغيل. ومع ذلك، يُوصى بتثبيت الحزم لمرة واحدة فقط بعد فك الضغط لتجهيز بيئة التشغيل فوراً:
-> - **أنظمة Linux / macOS:** تنفيذ الأمر `chmod +x install.sh && ./install.sh`
-> - **أنظمة Windows:** تشغيل `install.bat`
-> - **أو يدوياً في أي نظام:** تنفيذ `npm install`
+أدوات مستقلة عالية الكفاءة ومنخفضة استهلاك الذاكرة ومتطابقة 1:1 مع الموقع لتحويل مكتبات الكتب الضخمة (150+ كتاباً) إلى مستندات Word (`.docx`) و Markdown (`.md`)، شاملة محرك الترقيم الذكي، المعالجة الموضعية، البحث الدلالي المحلي، الرسم العثماني للآيات `﴿...﴾`، التسطير `<u>...</u>` (`<w:u>`)، أبيات الشعر، والجداول ثنائية اللغة.
 
 ---
 
@@ -19,50 +13,49 @@ chmod +x install.sh && ./install.sh
 # على أنظمة Windows:
 install.bat
 
-# أو يدوياً:
+# أو يدوياً في أي نظام:
 npm install
 ```
 
 ---
 
-## 2. مُشغّل التيرمينال لتحويل الدفعات الضخمة (`batch-runner.js`)
+## 2. مُشغّل التيرمينال للدفعات (`batch-runner.js` و `batch_runner.py` — v3.1.0)
 
-يقوم بتحويل مجلد كتب PDF بالكامل صفحة بصفحة وبشكل مجزأ لمنع استهلاك الذاكرة أو انهيار المتصفح، مع تجميع حزم ZIP مجدولة تلقائياً وميزة الاستئناف الذكي عند الانقطاع.
-
-### أوامر التشغيل:
+### أوامر التشغيل (Node.js):
 ```bash
-# استخدام السيرفر السحابي الافتراضي المباشر (مجاناً وبدون API Key)
-node batch-runner.js --input="/path/to/books" --output="./converted_output" --bundle-size=15
-
-# أو تحديد سيرفر مخصص عبر المتغير البيئي:
-export CONVERTER_SERVER_URL="https://pdf-to-word-markdown-text-converter.ai.studio"
-# وفي حال تفعيل قفل دخول الفريق:
-# export TEAM_ACCESS_CODE="TEAM-XXXX"
-node batch-runner.js --input="./my_books" --output="./converted"
+node batch-runner.js --input="/path/to/books" --output="./converted_output" --bundle-size=15 --font-profile=bilingual_publication --numbering-preset=fix_anomalies_only
 ```
 
-### معلمات التشغيل:
-- `--input`, `-i`: مسار مجلد كتب PDF المراد تحويلها (إلزامي).
-- `--output`, `-o`: مسار مجلد حفظ المخرجات والملفات المحولة وحزم الـ ZIP (افتراضي: `./converted_output`).
-- `--bundle-size`, `-b`: عدد الكتب في كل حزمة ZIP مضغوطة مجدولة (افتراضي: `15`).
+### أوامر التشغيل (Python 3):
+```bash
+python batch_runner.py --input="./my_books" --output="./converted" --bundle-size=15 --font-profile=bilingual_publication --numbering-preset=fix_anomalies_only
+```
+
+### المعلمات المتاحة:
+- `--input`, `-i`: مسار مجلد الكتب (`.pdf`, `.docx`, `.md`, `.txt`, `.png`, `.jpg`, `.webp`).
+- `--output`, `-o`: مسار مجلد المخرجات وحزم ZIP (افتراضي: `./converted_output`).
+- `--bundle-size`, `-b`: عدد الكتب في كل حزمة ZIP مجدولة (افتراضي: `15`).
+- `--font-profile`, `-f`: نسق الخطوط (`bilingual_publication` | `heritage_azhari` | `academic_editorial` | `modern_crisp` | `cairo_modern`).
+- `--numbering-preset`, `-n`: قالب محرك الترقيم الذكي (`exact_source` | `fix_anomalies_only` | `azhar_exam_clean` | `circled_mcq_academic` | `strip_all`).
+- `--numbering-mode`: نمط الترقيم عند التصدير (`preserve_source` | `rebuild_clean` | `strip_all`).
+- `--mode`, `-m`: وضع الاستخراج (`auto` | `server` | `offline` | `digital_only`).
 - `--server`, `-s`: عنوان خادم التحويل (افتراضي: `https://pdf-to-word-markdown-text-converter.ai.studio`).
-- `--team-code`: رمز دخول الفريق الاختياري عند تفعيل قفل الفريق على الخادم.
-- `--api-key`, `-k`: مفتاح Gemini API اختياري في حال الرغبة بالتحويل المباشر دون المرور بالسيرفر.
+- `--team-code`: رمز دخول الفريق الاختياري عند تفعيل قفل الفريق.
+- `--api-key`, `-k`: مفتاح Gemini API اختياري للعمل المباشر الاحتياطي دون الخادم.
 
 ---
 
-## 3. خادم بروتوكول سياق النماذج (`mcp-server.js`)
+## 3. خادم بروتوكول سياق النماذج (`mcp-server.js` — v3.1.0)
 
-خادم متوافق 100% مع معيار **Model Context Protocol (MCP)** الإصدار `2024-11-05` عبر `stdio` بدون Echo، ويتيح لأدوات التطوير المحلية إدارة تحويل الكتب.
+خادم متوافق 100% مع معيار **Model Context Protocol (MCP)** الإصدار `2024-11-05` عبر `stdio`، يضم **14 أداة** متطابقة 1:1 مع كامل مزايا الموقع وتعمل محلياً بالكامل (Offline-First) حتى عند انقطاع الخادم.
 
-### إعداد Claude Desktop / OpenCode:
-أضف إلى ملف إعدادات MCP:
+### إعداد Claude Desktop / Cursor / OpenCode / Windsurf:
 ```json
 {
   "mcpServers": {
     "books-word-converter": {
       "command": "node",
-      "args": ["/absolute/path/to/scripts/mcp-server.js"],
+      "args": ["/absolute/path/to/mcp-server.js"],
       "env": {
         "CONVERTER_SERVER_URL": "https://pdf-to-word-markdown-text-converter.ai.studio"
       }
@@ -71,60 +64,26 @@ node batch-runner.js --input="./my_books" --output="./converted"
 }
 ```
 
-### الأدوات المتاحة (Tools Schema & Contract):
+### الأدوات المتاحة (14 أداة):
 
-#### 1) `scan_books_directory`
-- **المدخلات:** `{ "directory_path": string, "recursive"?: boolean }`
-- **المخرجات الناجحة:**
-  ```json
-  {
-    "directory": "/path/to/books",
-    "totalFiles": 150,
-    "totalSizeBytes": 5368709120,
-    "totalSizeGB": "5.00",
-    "files": [{ "name": "book1.pdf", "path": "...", "sizeMB": 35.5, "ext": ".pdf" }]
-  }
-  ```
+#### أ) التحويل والدفعات والتدقيق والمعالجة الموضعية:
+1. **`scan_books_directory`**: مسح مجلد الكتب وحساب عدد الملفات وأحجامها.
+2. **`convert_book_to_word`**: تحويل كتاب مفرد (PDF / صورة / Word / Markdown) إلى `.docx` و`.md` بأسلوب رقمي أولاً + دعم `numbering_preset` و`numbering_mode`.
+3. **`batch_convert_folder`**: تحويل مجلد كامل بالتتابع مع حزم ZIP مجدولة وملف استئناف `batch_resume.json`.
+4. **`get_batch_status`**: قراءة حالة التقدم والفشل من `batch_resume.json`.
+5. **`audit_and_repair_document`**: تدقيق وإصلاح لغوي وترقيمي شامل لملفات `.docx` و`.md` مع الحفاظ على `<u>...</u>` وإعادة تصدير `.docx`.
+6. **`export_markdown_to_docx`**: تصدير فوري دون إنترنت من Markdown إلى `.docx` ثنائي اللغة مع تطبيق قوالب الترقيم.
+7. **`smart_correct_document`**: معالجة موضعية دقيقة لنص أو ملف (`.md`/`.txt`/`.docx`) لضبط الترقيم، أبيات الشعر، بنية الامتحانات، وتسطير الإعراب `<u>` عبر `/api/smart-correct` مع وضع محلي حتمي احتياطي وتصدير اختياري إلى `.docx`.
 
-#### 2) `convert_book_to_word`
-- **المدخلات:** `{ "file_path": string, "output_dir"?: string }`
-- **المخرجات الناجحة:**
-  ```json
-  {
-    "bookName": "book1.pdf",
-    "totalPages": 120,
-    "docxPath": "/output/book1.docx",
-    "markdownPath": "/output/book1.md",
-    "status": "completed"
-  }
-  ```
+#### ب) محرك الترقيم الذكي (Smart DOCX Numbering Studio — Offline):
+8. **`scan_document_numbering`**: فحص تشخيصي عميق لأي ملف `.docx` أو `.pdf` أو `.md`، يكشف درجة السلامة (0-100)، جرد المستويات، والملاحظات الثماني (الترقيم المزدوج، `س١٤:` العائم، الاختيارات المكسورة، تكرار الأرقام، أقواس صح/خطأ الشاردة، تداخل `(أ)`، الأرقام المختلطة، وقوائم Word التلقائية `<w:numPr>`).
+9. **`apply_numbering_blueprint`**: تطبيق قالب ترقيم (`fix_anomalies_only`، `azhar_exam_clean`، `circled_mcq_academic`، `exact_source`، `strip_all`) أو مخطط قواعد مخصص مباشرة على `.docx` (جراحياً داخل OOXML مع الحفاظ الكامل على الخطوط والألوان و`<w:u>` و`<w:br/>` والجداول والآيات) أو على `.md`.
+10. **`sync_docx_numbering_with_pdf`**: مطابقة ترقيم أي ملف Word (`.docx`) حرفياً مع ملف الـ PDF الأصلي وإزالة أي قوائم `<w:numPr>` متعارضة أو ترقيم قديم مكدّس دون تكرار الترقيم أبداً.
+11. **`restyle_or_strip_docx_numbering`**: مسح الترقيم كلياً (`strip`)، أو تثبيت قوائم Word التلقائية حسب نوعها الفعلي من `numbering.xml` (`flatten_auto_lists`)، أو توحيد النمط (`arabic_indic_dash`، `western_dash`، `arabic_paren`، `circled`، `arabic_letters_paren`).
 
-#### 3) `batch_convert_folder`
-- **المدخلات:** `{ "input_dir": string, "output_dir"?: string, "bundle_size"?: number }`
-- **المخرجات:** تقرير إجمالي بعدد الكتب المكتملة والحزم المضغوطة المنشأة.
+#### ج) التجميع والبحث الدلالي (Smart Compiler Studio):
+12. **`search_and_compile_sources`**: البحث الدلالي واللفظي عبر مجموعة ملفات (`.md`/`.txt`/`.docx`/`.pdf`) بوضع محلي كامل دون اتصال عبر `semanticSearchCore.js`، أو الاستعلام الموثّق (`ask`) وبناء خطة التجميع (`plan`) واستخراج الكتل (`extract`) عبر الخادم مع تصدير اختياري إلى `.docx`/`.md`.
 
-#### 4) `get_batch_status`
-- **المدخلات:** `{ "output_dir": string }`
-- **المخرجات:** يقرأ ملف `batch_resume.json` ويعيد قائمة الكتب المنجزة وتلك التي واجهت تعثراً ورقم الحزمة الحالية.
-
----
-
-## 4. ملف الاستئناف الذكي (`batch_resume.json`)
-يتم حفظ حالة التحويل دورياً في المجلد المستهدف بالشكل التالي:
-```json
-{
-  "completed": [
-    "/absolute/path/to/book1.pdf",
-    "/absolute/path/to/book2.pdf"
-  ],
-  "failed": [
-    {
-      "file": "/absolute/path/to/corrupted.pdf",
-      "error": "Could not parse PDF",
-      "timestamp": "2026-11-10T09:00:00.000Z"
-    }
-  ],
-  "bundleIndex": 2
-}
-```
-عند إعادة تشغيل المشغل، يتم تجاوز الكتب الموجودة في `completed` تلقائياً واستكمال العمل دون تكرار.
+#### د) المهام الخلفية والتشخيص:
+13. **`manage_server_jobs`**: إدارة مهام التحويل الخلفية المستمرة على الخادم (`/api/jobs`): `list`، `status`، `submit`، `cancel`، `resume`، `download_docx`.
+14. **`check_pipeline_health`**: فحص حي لجاهزية الخادم، المحرك المحلي، محرك الترقيم الذكي، البحث الدلالي، المعالجة الموضعية، إصدار البرومبت الموحد، وأنساق الخطوط المعتمدة.

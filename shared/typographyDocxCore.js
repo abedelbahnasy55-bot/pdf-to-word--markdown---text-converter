@@ -10,6 +10,10 @@ import {
   toStandardArabicCore,
   isRightToLeftTextCore,
   containsArabicCore as containsArabic,
+  explodeMultipleChoicesCore,
+  normalizeExamPoetryAndAyahFormattingCore,
+  parseArabicPoetryLineCore,
+  stripMarkdownNumberingCore,
 } from './arabicPipelineCore.js';
 
 export const DOCX_MIME =
@@ -57,7 +61,7 @@ export const DEFAULT_FONT_PROFILE = 'bilingual_publication';
 export const TYPOGRAPHY_PROFILES = {
   bilingual_publication: {
     id: 'bilingual_publication',
-    labelArabic: 'الاحترافي المزدوج الفاخر (Amiri 14pt + Plus Jakarta Sans 14pt • تباعد 1.5)',
+    labelArabic: 'خط النشر الافتراضي (Amiri 14pt)',
     arabicFont: 'Amiri',
     englishFont: 'Plus Jakarta Sans',
     codeFont: 'Consolas',
@@ -92,7 +96,7 @@ export const TYPOGRAPHY_PROFILES = {
   },
   heritage_azhari: {
     id: 'heritage_azhari',
-    labelArabic: 'التراثي الأزهري (Traditional Arabic 15pt + Calibri 11.5pt)',
+    labelArabic: 'خط الكتب التراثية والأزهرية (Traditional Arabic 15pt)',
     arabicFont: 'Traditional Arabic',
     englishFont: 'Calibri',
     codeFont: 'Consolas',
@@ -127,7 +131,7 @@ export const TYPOGRAPHY_PROFILES = {
   },
   academic_editorial: {
     id: 'academic_editorial',
-    labelArabic: 'الأكاديمي الرصين (Amiri 13.5pt + Times New Roman 11.5pt)',
+    labelArabic: 'خط الأبحاث والرسائل العلمية (Amiri 13.5pt)',
     arabicFont: 'Amiri',
     englishFont: 'Times New Roman',
     codeFont: 'Consolas',
@@ -162,7 +166,7 @@ export const TYPOGRAPHY_PROFILES = {
   },
   modern_crisp: {
     id: 'modern_crisp',
-    labelArabic: 'العصري الواضح (Sakkal Majalla 14.5pt + Segoe UI 11pt)',
+    labelArabic: 'خط المذكرات والامتحانات (Sakkal Majalla 14.5pt)',
     arabicFont: 'Sakkal Majalla',
     englishFont: 'Segoe UI',
     codeFont: 'Consolas',
@@ -197,7 +201,7 @@ export const TYPOGRAPHY_PROFILES = {
   },
   cairo_modern: {
     id: 'cairo_modern',
-    labelArabic: 'الهندسي الحديث (Cairo 12.5pt + Calibri 11pt)',
+    labelArabic: 'خط عصري واضح (Cairo 12.5pt)',
     arabicFont: 'Cairo',
     englishFont: 'Calibri',
     codeFont: 'Consolas',
@@ -274,19 +278,19 @@ export function resolveTypographyConfig(options = {}) {
     lineSpacing,
     palette: baseProfile.palette,
     sizes: {
-      title: { cs: arHp(6), ascii: enHp(5) },          // 20pt AR / 19pt EN
-      h1: { cs: arHp(4), ascii: enHp(3.5) },           // 18pt AR / 17.5pt EN
-      h2: { cs: arHp(2), ascii: enHp(2) },             // 16pt AR / 16pt EN
-      h3: { cs: arHp(1), ascii: enHp(1) },             // 15pt AR / 15pt EN
-      h4: { cs: arHp(0), ascii: enHp(0) },             // 14pt bold AR / EN
-      body: { cs: arHp(0), ascii: enHp(0) },           // 14pt AR / 14pt EN (28 half-pts)
-      examPrefix: { cs: arHp(0.5), ascii: enHp(0) },   // 14.5pt AR
-      quran: { cs: arHp(1.5), ascii: enHp(0.5) },      // 15.5pt AR bold Uthmani
-      tableHeader: { cs: arHp(-1), ascii: enHp(-1.5) },// 13pt AR / 12.5pt EN
-      tableBody: { cs: arHp(-1.5), ascii: enHp(-2) },  // 12.5pt AR / 12pt EN
-      quote: { cs: arHp(-0.5), ascii: enHp(-1) },      // 13.5pt AR / 13pt EN
-      footnote: { cs: Math.max(20, arHp(-3)), ascii: Math.max(18, enHp(-3)) }, // 11pt
-      code: { cs: Math.max(18, enHp(-3)), ascii: Math.max(18, enHp(-3)) },      // 11pt monospace
+      title: { cs: arHp(2), ascii: enHp(2) },           // Calm +2pt title (16pt on default 14pt)
+      h1: { cs: arHp(1.5), ascii: enHp(1.5) },          // +1.5pt H1 (15.5pt on default)
+      h2: { cs: arHp(0.5), ascii: enHp(0.5) },          // +0.5pt H2 (14.5pt on default)
+      h3: { cs: arHp(0), ascii: enHp(0) },              // Uniform 14pt bold
+      h4: { cs: arHp(0), ascii: enHp(0) },              // Uniform 14pt bold
+      body: { cs: arHp(0), ascii: enHp(0) },            // 14pt AR / 14pt EN (28 half-pts)
+      examPrefix: { cs: arHp(0), ascii: enHp(0) },      // Uniform with body question text
+      quran: { cs: arHp(0), ascii: enHp(0) },           // Uniform 14pt Uthmani bold (matches prose)
+      tableHeader: { cs: arHp(0), ascii: enHp(0) },     // Uniform 14pt in table headers
+      tableBody: { cs: arHp(0), ascii: enHp(0) },       // Uniform 14pt in table cells (fully legible)
+      quote: { cs: arHp(0), ascii: enHp(0) },           // Uniform 14pt blockquotes
+      footnote: { cs: Math.max(24, arHp(-2)), ascii: Math.max(22, enHp(-1.5)) }, // >= 12pt AR / 11pt EN
+      code: { cs: Math.max(22, enHp(-1)), ascii: Math.max(22, enHp(-1)) },      // >= 11pt monospace
     },
   };
 }
@@ -631,6 +635,7 @@ function convertHtmlTablesToMarkdown(text) {
           cells.push(
             cell
               .replace(/<(?:td|th)[^>]*>([\s\S]*?)<\/(?:td|th)>/gi, '$1')
+              .replace(/<br\s*\/?>/gi, '__DOCX_CELL_BR__')
               .replace(/<[^>]+>/g, '')
               .replace(/\r?\n+/g, ' ')
               .trim()
@@ -659,9 +664,15 @@ function prepareMarkdownForDocx(raw) {
   if (!raw) return '';
   let text = toStandardArabicCore(sanitizeXmlString(raw));
   text = convertHtmlTablesToMarkdown(text);
-  return sanitizeXmlString(
+
+  // Protect <br> tags inside Markdown table rows so cells stay on the same row and render as multi-line paragraphs
+  text = text.replace(/^(\s*\|[^\n]*\|.*)$/gm, (rowLine) =>
+    rowLine.replace(/<br\s*\/?>|<\/br>/gi, '__DOCX_CELL_BR__')
+  );
+
+  const cleaned = sanitizeXmlString(
     text
-      .replace(/---PAGE_BREAK[A-Z]*---/gi, '---PAGE_BREAK---')
+      .replace(/---PAGE[\s_]?BREAK[A-Z]*---/gi, '\n\n---PAGE_BREAK---\n\n')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/br>/gi, '\n')
       .replace(/&nbsp;/gi, ' ')
@@ -669,7 +680,12 @@ function prepareMarkdownForDocx(raw) {
       .replace(/\\text\{([^}]+)\}/g, '$1')
       .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
       .replace(/^\s*\|\s*[-:]+\s*\|\s*$/gm, '')
+      .replace(/^([\d\u0660-\u0669]{1,3}\))(?=[\u0621-\u064A\u0671])/gm, '$1 ')
       .replace(/\u200B/g, '')
+  );
+
+  return normalizeExamPoetryAndAyahFormattingCore(
+    explodeMultipleChoicesCore(normalizeExamPoetryAndAyahFormattingCore(cleaned))
   );
 }
 
@@ -691,6 +707,10 @@ export async function buildDocxBinary(options, deps) {
     TableCell,
     BorderStyle,
     WidthType,
+    TableLayoutType,
+    VerticalAlign,
+    Footer,
+    PageNumber,
     convertInchesToTwip,
     ShadingType,
     PageBreak,
@@ -700,7 +720,12 @@ export async function buildDocxBinary(options, deps) {
 
   const typoConfig = resolveTypographyConfig(options);
   const { palette } = typoConfig;
-  const rawMarkdown = prepareMarkdownForDocx(options.markdown || '');
+  const numberingMode = options.numberingMode === 'strip_all' ? 'strip_all' : 'preserve_source';
+  const preparedMarkdown = prepareMarkdownForDocx(options.markdown || '');
+  const rawMarkdown =
+    numberingMode === 'strip_all'
+      ? stripMarkdownNumberingCore(preparedMarkdown)
+      : preparedMarkdown;
   const isRtl =
     options.isRtl !== undefined
       ? Boolean(options.isRtl)
@@ -758,39 +783,59 @@ export async function buildDocxBinary(options, deps) {
       /(<u(?:\s[^>]*)?>[\s\S]*?<\/u>|<ins(?:\s[^>]*)?>[\s\S]*?<\/ins>|<mark(?:\s[^>]*)?>[\s\S]*?<\/mark>|<sup(?:\s[^>]*)?>[\s\S]*?<\/sup>|<sub(?:\s[^>]*)?>[\s\S]*?<\/sub>|<s(?:\s[^>]*)?>[\s\S]*?<\/s>|~~[^~\n]+~~|﴿[^﴾]+﴾|\$\$[\s\S]*?\$\$|\$[^\$\n]+?\$|\*\*\*[^\n]+?\*\*\*|\*\*[^\n]+?\*\*|\*(?!\*)[^\n*]+?\*(?!\*)|`.*?`|\[\^[^\]]+\]|\t|[^*`\$\[<﴿~\t]+|<(?!\/?(?:mark|u|ins|s|sup|sub)\b)[^>]*>)/gi;
     let match;
     let lastPos = -1;
+    let cursor = 0;
     let loopCount = 0;
+    let pendingPlain = '';
+    const flushPlain = () => {
+      if (pendingPlain) {
+        pushSegmented(pendingPlain, role);
+        pendingPlain = '';
+      }
+    };
 
     while ((match = regex.exec(text)) !== null) {
       if (match[0].length === 0 || match.index === lastPos) {
         regex.lastIndex++;
         continue;
       }
+      if (match.index > cursor) {
+        pendingPlain += text.slice(cursor, match.index);
+      }
       lastPos = match.index;
+      cursor = regex.lastIndex;
       if (++loopCount > 50000) break;
 
       const part = match[0];
 
       if (/^<u(?:\s[^>]*)?>[\s\S]*<\/u>$/i.test(part)) {
+        flushPlain();
         const inner = part.replace(/^<u(?:\s[^>]*)?>|<\/u>$/gi, '');
         pushNested(inner, { underline: underlineStyle });
       } else if (/^<ins(?:\s[^>]*)?>[\s\S]*<\/ins>$/i.test(part)) {
+        flushPlain();
         const inner = part.replace(/^<ins(?:\s[^>]*)?>|<\/ins>$/gi, '');
         pushNested(inner, { underline: underlineStyle });
       } else if (/^<mark(?:\s[^>]*)?>[\s\S]*<\/mark>$/i.test(part)) {
+        flushPlain();
         const inner = part.replace(/^<mark(?:\s[^>]*)?>|<\/mark>$/gi, '');
         pushNested(inner, { highlight: 'yellow' });
       } else if (/^<sup(?:\s[^>]*)?>[\s\S]*<\/sup>$/i.test(part)) {
+        flushPlain();
         const inner = part.replace(/^<sup(?:\s[^>]*)?>|<\/sup>$/gi, '');
         pushNested(inner, { superScript: true });
       } else if (/^<sub(?:\s[^>]*)?>[\s\S]*<\/sub>$/i.test(part)) {
+        flushPlain();
         const inner = part.replace(/^<sub(?:\s[^>]*)?>|<\/sub>$/gi, '');
         pushNested(inner, { subScript: true });
       } else if (/^<s(?:\s[^>]*)?>[\s\S]*<\/s>$/i.test(part)) {
+        flushPlain();
         const inner = part.replace(/^<s(?:\s[^>]*)?>|<\/s>$/gi, '');
         pushNested(inner, { strike: true });
       } else if (part.startsWith('~~') && part.endsWith('~~') && part.length >= 4) {
+        flushPlain();
         pushNested(part.slice(2, -2), { strike: true });
       } else if (part.startsWith('﴿') && part.endsWith('﴾') && part.length >= 3) {
+        flushPlain();
         runs.push(
           new TextRun(
             createDualScriptRunOptions(part, typoConfig, true, 'quran', {
@@ -802,8 +847,10 @@ export async function buildDocxBinary(options, deps) {
           )
         );
       } else if (part === '\t') {
+        flushPlain();
         runs.push(new TextRun(createDualScriptRunOptions('\t', typoConfig, paraRtl, role, baseExtra)));
       } else if (part.startsWith('$$') && part.endsWith('$$') && part.length >= 4) {
+        flushPlain();
         const cleanMath = cleanMathForDocx(part.slice(2, -2));
         runs.push(
           new TextRun(
@@ -821,6 +868,7 @@ export async function buildDocxBinary(options, deps) {
             innerMath
           );
         if (isRealMath) {
+          flushPlain();
           const cleanMath = cleanMathForDocx(innerMath);
           runs.push(
             new TextRun(
@@ -832,15 +880,19 @@ export async function buildDocxBinary(options, deps) {
           );
         } else {
           // Fake math wrapper (e.g. $٣٤٪$, $أ$) -> render cleanly as normal bilingual prose
-          pushSegmented(innerMath, role);
+          pendingPlain += innerMath;
         }
       } else if (part.startsWith('***') && part.endsWith('***') && part.length >= 6) {
+        flushPlain();
         pushNested(part.slice(3, -3), { bold: true, italics: true });
       } else if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
+        flushPlain();
         pushNested(part.slice(2, -2), { bold: true });
       } else if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
+        flushPlain();
         pushNested(part.slice(1, -1), { italics: true });
       } else if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+        flushPlain();
         runs.push(
           new TextRun(
             createDualScriptRunOptions(part.slice(1, -1), typoConfig, false, 'code', {
@@ -854,19 +906,25 @@ export async function buildDocxBinary(options, deps) {
         const fnRef = part.slice(2, -1);
         const fnId = footnoteIdMap.get(fnRef);
         if (fnId) {
+          flushPlain();
           runs.push(new FootnoteReferenceRun(fnId));
         } else {
-          pushSegmented(part, role);
+          pendingPlain += part;
         }
       } else {
         const cleanPart = part
           .replace(/\\text\{([^}]+)\}/g, '$1')
-          .replace(/<(?!\/?(?:mark|u|s|sup|sub)\b)[^>]*>/gi, '');
+          .replace(/<(?!\/?(?:mark|u|ins|s|sup|sub)\b)[^>]*>/gi, '');
         if (cleanPart) {
-          pushSegmented(cleanPart, role);
+          pendingPlain += cleanPart;
         }
       }
     }
+
+    if (cursor < text.length) {
+      pendingPlain += text.slice(cursor);
+    }
+    flushPlain();
 
     if (runs.length === 0) {
       pushSegmented(text, role);
@@ -904,7 +962,11 @@ export async function buildDocxBinary(options, deps) {
   const lines = markdown.split('\n');
   const children = [];
 
-  const defaultAlignment = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
+  const marginSideTwips = convertInchesToTwip(0.7);
+  const a4WidthTwips = 11906;
+  const printableWidthTwips = Math.max(7200, a4WidthTwips - marginSideTwips * 2);
+
+  let lastElementType = 'start'; // 'start' | 'empty' | 'heading' | 'table' | 'pageBreak' | 'content'
 
   // Title paragraph
   if (title && title.trim()) {
@@ -914,7 +976,9 @@ export async function buildDocxBinary(options, deps) {
         heading: HeadingLevel.TITLE,
         alignment: titleRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         bidirectional: titleRtl,
-        spacing: { before: 100, after: 200, line: typoConfig.lineSpacing },
+        keepNext: true,
+        spacing: { before: 80, after: 180, line: typoConfig.lineSpacing },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: palette.tableSideBorder } },
         children: parseInlineRuns(
           title.trim(),
           'title',
@@ -924,49 +988,148 @@ export async function buildDocxBinary(options, deps) {
         ),
       })
     );
+    lastElementType = 'heading';
   }
 
   let inTable = false;
   let tableRowsData = [];
 
+  const splitMarkdownTableRow = (rowLine) => {
+    let cleanLine = rowLine.trim();
+    if (cleanLine.startsWith('|')) cleanLine = cleanLine.slice(1);
+    if (cleanLine.endsWith('|') && !cleanLine.endsWith('\\|')) cleanLine = cleanLine.slice(0, -1);
+    return cleanLine
+      .split(/(?<!\\)\|/)
+      .map((c) => c.replace(/\\\|/g, '|').trim());
+  };
+
+  const computeProportionalColWidths = (rows, numCols, totalTwips) => {
+    if (numCols <= 1) return [totalTwips];
+    const maxLens = Array(numCols).fill(2);
+    for (const row of rows) {
+      for (let c = 0; c < numCols; c++) {
+        const plain = (row[c] || '')
+          .replace(/__DOCX_CELL_BR__/g, ' ')
+          .replace(/<[^>]+>/g, '')
+          .replace(/\*\*|__|~~|\*/g, '')
+          .trim();
+        // If multi-line cell, use longest line rather than total char sum
+        const longestPart = (row[c] || '')
+          .split('__DOCX_CELL_BR__')
+          .reduce((mx, part) => Math.max(mx, part.replace(/<[^>]+>/g, '').trim().length), 0);
+        const effLen = Math.min(80, Math.max(longestPart || plain.length, 2));
+        if (effLen > maxLens[c]) maxLens[c] = effLen;
+      }
+    }
+    // Square-root weighting prevents narrow number columns from collapsing & wide paragraphs from starving siblings
+    const weights = maxLens.map((len) => Math.max(2.2, Math.sqrt(len) * 2.2));
+    const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
+    const minColWidth = Math.min(950, Math.floor((totalTwips * 0.45) / numCols));
+
+    const widths = weights.map((w) => Math.max(minColWidth, Math.round((w / totalWeight) * totalTwips)));
+    // Normalize strictly so sum(widths) === totalTwips
+    const currentSum = widths.reduce((a, b) => a + b, 0);
+    let diff = totalTwips - currentSum;
+    if (diff !== 0) {
+      // Adjust widest column first so proportions remain crisp
+      let widestIdx = 0;
+      for (let c = 1; c < numCols; c++) {
+        if (widths[c] > widths[widestIdx]) widestIdx = c;
+      }
+      widths[widestIdx] = Math.max(minColWidth, widths[widestIdx] + diff);
+    }
+    return widths;
+  };
+
   const flushTable = () => {
     if (tableRowsData.length === 0) return;
-    const validRows = tableRowsData.filter((row) => !row.every((cell) => /^[\s-:]+$/.test(cell)));
+
+    let colAlignMarkers = [];
+    const validRows = [];
+    for (const row of tableRowsData) {
+      const isSepRow = row.every((cell) => /^[\s:-]+$/.test(cell));
+      if (isSepRow) {
+        if (colAlignMarkers.length === 0) {
+          colAlignMarkers = row.map((cell) => {
+            const c = cell.trim();
+            if (c.startsWith(':') && c.endsWith(':')) return 'center';
+            if (c.endsWith(':')) return 'right';
+            if (c.startsWith(':')) return 'left';
+            return 'auto';
+          });
+        }
+      } else {
+        validRows.push(row);
+      }
+    }
 
     if (validRows.length > 0) {
-      const numCols = Math.max(...validRows.map((r) => r.length));
-      const totalWidthTwips = 9600;
-      const colWidthTwip = Math.floor(totalWidthTwips / Math.max(1, numCols));
+      const numCols = Math.max(1, ...validRows.map((r) => r.length));
+      const colWidths = computeProportionalColWidths(validRows, numCols, printableWidthTwips);
+      const tableSampleText = validRows.map((r) => r.join(' ')).join(' ');
+      const tableIsRtl = resolveParagraphDirection(tableSampleText, isRtl);
+      const cellLineSpacing = Math.max(240, typoConfig.lineSpacing - 40);
 
       const docxRows = validRows.map((row, rowIndex) => {
         const isHeader = rowIndex === 0;
         const cells = [];
         for (let colIdx = 0; colIdx < numCols; colIdx++) {
-          const cellText = (row[colIdx] || '').trim();
-          const cellRtl = resolveParagraphDirection(cellText, isRtl);
+          const rawCellText = (row[colIdx] || '').trim();
+          const cellLines = rawCellText.split('__DOCX_CELL_BR__');
+          const cellSample = cellLines.join(' ').trim();
+          const cellRtl = resolveParagraphDirection(cellSample, tableIsRtl);
+          const colAlign = colAlignMarkers[colIdx] || 'auto';
+
+          // NOTE on docx@9.7.1 OOXML BiDi: with bidirectional: true, AlignmentType.RIGHT emits <w:jc w:val="left"/> (visual RIGHT in RTL Word) and AlignmentType.LEFT emits <w:jc w:val="right"/> (visual LEFT).
+          const cellAlignment =
+            colAlign === 'center'
+              ? AlignmentType.CENTER
+              : colAlign === 'right'
+              ? AlignmentType.RIGHT
+              : colAlign === 'left' && !cellRtl
+              ? AlignmentType.LEFT
+              : cellRtl
+              ? AlignmentType.RIGHT
+              : AlignmentType.LEFT;
+
+          const cellParagraphs = (cellLines.length > 0 ? cellLines : ['']).map(
+            (lineContent, lIdx) =>
+              new Paragraph({
+                alignment: cellAlignment,
+                bidirectional: cellRtl,
+                spacing: {
+                  before: lIdx === 0 ? 20 : 10,
+                  after: lIdx === cellLines.length - 1 ? 20 : 10,
+                  line: cellLineSpacing,
+                },
+                children: parseInlineRuns(
+                  lineContent.trim(),
+                  isHeader ? 'tableHeader' : 'tableBody',
+                  footnoteIdMap,
+                  isHeader ? { bold: true, color: palette.title } : { color: palette.bodyText },
+                  cellRtl
+                ),
+              })
+          );
+
           cells.push(
             new TableCell({
-              width: { size: colWidthTwip, type: WidthType.DXA },
+              width: { size: colWidths[colIdx], type: WidthType.DXA },
+              ...(VerticalAlign ? { verticalAlign: VerticalAlign.CENTER } : {}),
               shading: isHeader
                 ? { fill: palette.tableHeaderBg, type: ShadingType.CLEAR }
                 : rowIndex % 2 === 1
                 ? { fill: palette.tableAltBg, type: ShadingType.CLEAR }
                 : undefined,
-              margins: { top: 130, bottom: 130, left: 150, right: 150 },
-              children: [
-                new Paragraph({
-                  alignment: cellRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                  bidirectional: cellRtl,
-                  spacing: { before: 30, after: 30, line: Math.max(250, typoConfig.lineSpacing - 20) },
-                  children: parseInlineRuns(
-                    cellText,
-                    isHeader ? 'tableHeader' : 'tableBody',
-                    footnoteIdMap,
-                    isHeader ? { bold: true, color: palette.title } : { color: palette.bodyText },
-                    cellRtl
-                  ),
-                }),
-              ],
+              margins: { top: 100, bottom: 100, left: 130, right: 130 },
+              ...(isHeader
+                ? {
+                    borders: {
+                      bottom: { style: BorderStyle.SINGLE, size: 8, color: palette.tableOuterBorder },
+                    },
+                  }
+                : {}),
+              children: cellParagraphs,
             })
           );
         }
@@ -975,26 +1138,134 @@ export async function buildDocxBinary(options, deps) {
 
       children.push(
         new Table({
-          columnWidths: Array(numCols).fill(colWidthTwip),
+          columnWidths: colWidths,
           rows: docxRows,
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          alignment: defaultAlignment,
-          visuallyRightToLeft: isRtl,
+          width: { size: printableWidthTwips, type: WidthType.DXA },
+          ...(TableLayoutType ? { layout: TableLayoutType.FIXED } : {}),
+          alignment: AlignmentType.CENTER,
+          visuallyRightToLeft: tableIsRtl,
           borders: {
-            top: { style: BorderStyle.SINGLE, size: 6, color: palette.tableOuterBorder },
-            bottom: { style: BorderStyle.SINGLE, size: 6, color: palette.tableOuterBorder },
+            top: { style: BorderStyle.SINGLE, size: 8, color: palette.tableOuterBorder },
+            bottom: { style: BorderStyle.SINGLE, size: 8, color: palette.tableOuterBorder },
             left: { style: BorderStyle.SINGLE, size: 4, color: palette.tableSideBorder },
             right: { style: BorderStyle.SINGLE, size: 4, color: palette.tableSideBorder },
-            insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: palette.tableInnerBorder },
-            insideVertical: { style: BorderStyle.SINGLE, size: 2, color: palette.tableInnerBorder },
+            insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: palette.tableInnerBorder },
+            insideVertical: { style: BorderStyle.SINGLE, size: 4, color: palette.tableInnerBorder },
           },
         })
       );
-      children.push(new Paragraph({ spacing: { after: 140 }, bidirectional: isRtl }));
+      children.push(new Paragraph({ spacing: { before: 0, after: 100 }, bidirectional: isRtl }));
+      lastElementType = 'table';
     }
 
     tableRowsData = [];
     inTable = false;
+  };
+
+  let poetryRowsData = [];
+
+  const flushPoetryBlock = () => {
+    if (poetryRowsData.length === 0) return;
+    const gapWidth = Math.round(printableWidthTwips * 0.08);
+    const halfWidth = Math.floor((printableWidthTwips - gapWidth) / 2);
+    const leftRemainder = printableWidthTwips - halfWidth - gapWidth;
+    const poetryColWidths = [halfWidth, gapWidth, leftRemainder];
+    const noBorder = { style: BorderStyle.NONE, size: 0, color: 'auto' };
+
+    const docxPoetryRows = poetryRowsData.map((verse) => {
+      const makeHemistichCell = (content, widthTwips, prefixNum) => {
+        const inlineChildren = parseInlineRuns(content, 'body', footnoteIdMap, { color: palette.bodyText }, true);
+        if (prefixNum) {
+          inlineChildren.unshift(
+            new TextRun(
+              createDualScriptRunOptions(`${prefixNum} `, typoConfig, true, 'body', {
+                bold: true,
+                color: palette.h2Text,
+              })
+            )
+          );
+        }
+        return new TableCell({
+          width: { size: widthTwips, type: WidthType.DXA },
+          ...(VerticalAlign ? { verticalAlign: VerticalAlign.CENTER } : {}),
+          margins: { top: 48, bottom: 48, left: 60, right: 60 },
+          borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.RIGHT,
+              bidirectional: true,
+              keepLines: true,
+              spacing: { before: 12, after: 12, line: typoConfig.lineSpacing },
+              children: inlineChildren,
+            }),
+          ],
+        });
+      };
+
+      const displayDivider =
+        !verse.divider || !verse.divider.trim()
+          ? ' '
+          : verse.divider === '***'
+            ? '✦'
+            : verse.divider;
+
+      const gutterCell = new TableCell({
+        width: { size: gapWidth, type: WidthType.DXA },
+        ...(VerticalAlign ? { verticalAlign: VerticalAlign.CENTER } : {}),
+        margins: { top: 48, bottom: 48, left: 20, right: 20 },
+        borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            bidirectional: true,
+            keepLines: true,
+            spacing: { before: 12, after: 12, line: typoConfig.lineSpacing },
+            children: [
+              new TextRun(
+                createDualScriptRunOptions(displayDivider, typoConfig, false, 'body', {
+                  color: '64748B',
+                })
+              ),
+            ],
+          }),
+        ],
+      });
+
+      return new TableRow({
+        cantSplit: true,
+        children: [
+          makeHemistichCell(
+            verse.right,
+            halfWidth,
+            numberingMode === 'strip_all' ? '' : verse.verseNumber
+          ),
+          gutterCell,
+          makeHemistichCell(verse.left, leftRemainder, ''),
+        ],
+      });
+    });
+
+    children.push(
+      new Table({
+        columnWidths: poetryColWidths,
+        rows: docxPoetryRows,
+        width: { size: printableWidthTwips, type: WidthType.DXA },
+        ...(TableLayoutType ? { layout: TableLayoutType.FIXED } : {}),
+        alignment: AlignmentType.CENTER,
+        visuallyRightToLeft: true,
+        borders: {
+          top: noBorder,
+          bottom: noBorder,
+          left: noBorder,
+          right: noBorder,
+          insideHorizontal: noBorder,
+          insideVertical: noBorder,
+        },
+      })
+    );
+    children.push(new Paragraph({ spacing: { before: 0, after: 80 }, bidirectional: isRtl }));
+    poetryRowsData = [];
+    lastElementType = 'table';
   };
 
   let inCodeBlock = false;
@@ -1007,7 +1278,7 @@ export async function buildDocxBinary(options, deps) {
           alignment: AlignmentType.LEFT,
           bidirectional: false,
           shading: { fill: palette.codeBg, type: ShadingType.CLEAR },
-          spacing: { before: 80, after: 80, line: 260 },
+          spacing: { before: 80, after: 100, line: 260 },
           children: [
             new TextRun(
               createDualScriptRunOptions(codeBlockLines.join('\n'), typoConfig, false, 'code', {
@@ -1018,12 +1289,15 @@ export async function buildDocxBinary(options, deps) {
         })
       );
       codeBlockLines = [];
+      lastElementType = 'content';
     }
     inCodeBlock = false;
   };
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i];
+    const leadingSpaces = rawLine.match(/^ */)?.[0].length || 0;
+    const indentLevel = Math.min(3, Math.floor(leadingSpaces / 2));
     const line = rawLine.trim();
 
     if (line.startsWith('```')) {
@@ -1031,6 +1305,7 @@ export async function buildDocxBinary(options, deps) {
         flushCodeBlock();
       } else {
         if (inTable) flushTable();
+        flushPoetryBlock();
         inCodeBlock = true;
       }
       continue;
@@ -1043,26 +1318,68 @@ export async function buildDocxBinary(options, deps) {
 
     const isTableRow =
       (line.startsWith('|') && (line.endsWith('|') || line.includes('|', 1))) ||
-      ((line.match(/\|/g) || []).length >= 2 && !line.startsWith('#'));
+      ((line.match(/(?<!\\)\|/g) || []).length >= 2 && !line.startsWith('#'));
 
     if (isTableRow) {
+      flushPoetryBlock();
       inTable = true;
-      let cleanLine = line;
-      if (cleanLine.startsWith('|')) cleanLine = cleanLine.slice(1);
-      if (cleanLine.endsWith('|')) cleanLine = cleanLine.slice(0, -1);
-      tableRowsData.push(cleanLine.split('|').map((c) => c.trim()));
+      tableRowsData.push(splitMarkdownTableRow(line));
       continue;
     } else if (inTable) {
       flushTable();
     }
 
+    // Two-hemistich Arabic poetry couplets via unified parser (100% parity with web EditorialMarkdownRenderer)
+    const parsedPoetry = parseArabicPoetryLineCore(line);
+    if (parsedPoetry) {
+      poetryRowsData.push(parsedPoetry);
+      continue;
+    } else {
+      flushPoetryBlock();
+    }
+
     if (line === '---PAGE_BREAK---' || /^(?:---PAGE[\s_]?BREAK---|<!--\s*page_?break\s*-->)$/i.test(line)) {
       children.push(new Paragraph({ bidirectional: isRtl, children: [new PageBreak()] }));
+      lastElementType = 'pageBreak';
+      continue;
+    }
+
+    if (/---PAGE[\s_]?BREAK---/i.test(line)) {
+      const cleanedInlineBreak = line.replace(/---PAGE[\s_]?BREAK---/gi, '').trim();
+      children.push(new Paragraph({ bidirectional: isRtl, children: [new PageBreak()] }));
+      lastElementType = 'pageBreak';
+      if (!cleanedInlineBreak) continue;
+      children.push(
+        new Paragraph({
+          alignment: resolveParagraphDirection(cleanedInlineBreak, isRtl) ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          bidirectional: resolveParagraphDirection(cleanedInlineBreak, isRtl),
+          spacing: { before: 30, after: 100, line: typoConfig.lineSpacing },
+          children: parseInlineRuns(
+            cleanedInlineBreak,
+            'body',
+            footnoteIdMap,
+            { color: palette.bodyText },
+            resolveParagraphDirection(cleanedInlineBreak, isRtl)
+          ),
+        })
+      );
+      lastElementType = 'content';
       continue;
     }
 
     if (!line) {
-      children.push(new Paragraph({ spacing: { after: 60 }, bidirectional: isRtl }));
+      // Collapse duplicate/unneeded blank lines right after headings, tables, page breaks, or other blank lines
+      if (
+        lastElementType === 'start' ||
+        lastElementType === 'empty' ||
+        lastElementType === 'heading' ||
+        lastElementType === 'table' ||
+        lastElementType === 'pageBreak'
+      ) {
+        continue;
+      }
+      children.push(new Paragraph({ spacing: { before: 0, after: 50 }, bidirectional: isRtl }));
+      lastElementType = 'empty';
       continue;
     }
 
@@ -1070,10 +1387,11 @@ export async function buildDocxBinary(options, deps) {
       children.push(
         new Paragraph({
           bidirectional: isRtl,
-          border: { bottom: { style: BorderStyle.SINGLE, size: 1, color: palette.tableSideBorder } },
-          spacing: { before: 80, after: 80 },
+          border: { bottom: { style: BorderStyle.SINGLE, size: 2, color: palette.tableSideBorder } },
+          spacing: { before: 70, after: 70 },
         })
       );
+      lastElementType = 'content';
       continue;
     }
 
@@ -1090,12 +1408,14 @@ export async function buildDocxBinary(options, deps) {
           alignment: hRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           bidirectional: hRtl,
           keepNext: true,
-          spacing: { before: 240, after: 120, line: typoConfig.lineSpacing },
+          keepLines: true,
+          spacing: { before: 220, after: 100, line: typoConfig.lineSpacing },
           shading: { fill: palette.h1Bg, type: ShadingType.CLEAR },
           border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: palette.h1Border } },
           children: parseInlineRuns(hText, 'h1', footnoteIdMap, { bold: true, color: palette.h1Text }, hRtl),
         })
       );
+      lastElementType = 'heading';
       continue;
     }
 
@@ -1108,13 +1428,16 @@ export async function buildDocxBinary(options, deps) {
           alignment: hRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           bidirectional: hRtl,
           keepNext: true,
-          spacing: { before: 180, after: 90, line: typoConfig.lineSpacing },
+          keepLines: true,
+          spacing: { before: 170, after: 80, line: typoConfig.lineSpacing },
           border: hRtl
-            ? { right: { style: BorderStyle.SINGLE, size: 8, color: palette.h2Border } }
-            : { left: { style: BorderStyle.SINGLE, size: 8, color: palette.h2Border } },
+            ? { right: { style: BorderStyle.SINGLE, size: 10, color: palette.h2Border } }
+            : { left: { style: BorderStyle.SINGLE, size: 10, color: palette.h2Border } },
+          indent: hRtl ? { right: 80 } : { left: 80 },
           children: parseInlineRuns(hText, 'h2', footnoteIdMap, { bold: true, color: palette.h2Text }, hRtl),
         })
       );
+      lastElementType = 'heading';
       continue;
     }
 
@@ -1127,10 +1450,12 @@ export async function buildDocxBinary(options, deps) {
           alignment: hRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           bidirectional: hRtl,
           keepNext: true,
-          spacing: { before: 140, after: 70, line: typoConfig.lineSpacing },
+          keepLines: true,
+          spacing: { before: 130, after: 60, line: typoConfig.lineSpacing },
           children: parseInlineRuns(hText, 'h3', footnoteIdMap, { bold: true, color: palette.h3Text }, hRtl),
         })
       );
+      lastElementType = 'heading';
       continue;
     }
 
@@ -1143,27 +1468,35 @@ export async function buildDocxBinary(options, deps) {
           alignment: hRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           bidirectional: hRtl,
           keepNext: true,
-          spacing: { before: 110, after: 55, line: typoConfig.lineSpacing },
+          keepLines: true,
+          spacing: { before: 100, after: 45, line: typoConfig.lineSpacing },
           children: parseInlineRuns(hText, 'h4', footnoteIdMap, { bold: true, color: palette.h4Text }, hRtl),
         })
       );
+      lastElementType = 'heading';
       continue;
     }
 
-    // Arabic Exam Q/A pattern (س١: / **س١:** / ج١:)
-    const examQMatch = line.match(/^(\s*)(?:\*\*)?([سج]\s*[٠-٩\d]+)\s*([:.\-)])(?:\*\*)?\s*(.*)$/);
+    // Arabic Exam Q/A pattern (س١: / **س١:** / **س١: النص** / ج١:)
+    const examQMatch = line.match(/^(\s*)(\*\*)?([سج]\s*[٠-٩\d]+)\s*([:.\-)–—])(\*\*)?\s*(.*)$/);
     if (examQMatch) {
-      const prefixSymbol = `${examQMatch[2]}${examQMatch[3]}`;
-      const restOfText = examQMatch[4];
-      const isQuestion = examQMatch[2].startsWith('س');
+      const prefixSymbol = `${examQMatch[3]}${examQMatch[4]}`;
+      let restOfText = examQMatch[6];
+      if (examQMatch[2] && !examQMatch[5] && restOfText.endsWith('**')) {
+        restOfText = `**${restOfText.slice(0, -2).trim()}**`;
+      } else if (examQMatch[2] && !examQMatch[5] && !restOfText.includes('**')) {
+        restOfText = `**${restOfText}**`;
+      }
+      const isQuestion = examQMatch[3].startsWith('س');
       const symbolColor = isQuestion ? palette.questionText : palette.answerText;
+      const listRightTwips = 360 + indentLevel * 320;
 
       children.push(
         new Paragraph({
-          alignment: defaultAlignment,
+          alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           bidirectional: isRtl,
-          indent: isRtl ? { right: 360, hanging: 360 } : { left: 360, hanging: 360 },
-          spacing: { before: 55, after: 45, line: typoConfig.lineSpacing },
+          indent: isRtl ? { right: listRightTwips, hanging: 340 } : { left: listRightTwips, hanging: 340 },
+          spacing: { before: isQuestion ? 140 : 60, after: 55, line: typoConfig.lineSpacing },
           children: [
             new TextRun(
               createDualScriptRunOptions(`${prefixSymbol} `, typoConfig, isRtl, 'examPrefix', {
@@ -1175,26 +1508,41 @@ export async function buildDocxBinary(options, deps) {
           ],
         })
       );
+      lastElementType = 'content';
       continue;
     }
 
-    // Numbered lists
-    const numberedMatch = line.match(
-      /^(\s*)([\d\u0660-\u0669\u06F0-\u06F9]+|[أ-ي]\b|[a-zA-Z]\b|\([^)]+\)|[٠-٩]+)([.\-)]\s+|\s+-\s+)(.*)$/
+    // Numbered lists (supports circled "① ", standard "1. ", "١- ", "- ١ ", "أ- ", "هـ) ", "ب) " and parenthesized "(١) ", "(أ) ", "(هـ) ")
+    const circledListMatch = line.match(/^(\s*)([\u2460-\u2473\u2776-\u2793])([ \t]*)(.*)$/);
+    const parenListMatch = line.match(
+      /^(\s*)(\(\s*(?:[\d\u0660-\u0669\u06F0-\u06F9]{1,3}|هـ|[أ-يa-zA-Z]|i{1,3}|iv|vi{0,3})\s*\))(\s*[-–—]\s+|\.\s+|\s+)(.*)$/i
     );
+    const reversedHyphenNumMatch = line.match(
+      /^(\s*)([-–—]\s*[\d\u0660-\u0669\u06F0-\u06F9]{1,3})([ \t]+)(.*)$/
+    );
+    const numberedMatch =
+      circledListMatch ||
+      parenListMatch ||
+      reversedHyphenNumMatch ||
+      line.match(
+        /^(\s*)([\d\u0660-\u0669\u06F0-\u06F9]+|هـ|[أابجدهوزحطيكلمنسعفصقرشتثخذضظغ]|[a-zA-Z]\b|[٠-٩]+)(\s*[.\-)–—]\s+|\s+[-–—]\s+)(.*)$/
+      );
     if (numberedMatch) {
-      const prefixSymbol = `${numberedMatch[2]}${numberedMatch[3].trim()}`;
+      const rawSep = numberedMatch[3].replace(/\s+$/, '');
+      const prefixSymbol = `${numberedMatch[2]}${rawSep}`;
       const restOfText = numberedMatch[4];
       const pRtl = resolveParagraphDirection(restOfText, isRtl);
-      const isQuestion = /سؤال|علل|بين|ما الحكم|وضح|اذكر|قارن|ما رأي/i.test(restOfText);
+      const isQuestion = /سؤال|علل|بين|ما الحكم|وضح|اذكر|قارن|ما رأي|تخيّر|تخير|اختر/i.test(restOfText);
       const symbolColor = isQuestion ? palette.questionText : palette.h2Text;
+      const listRightTwips = 360 + indentLevel * 320;
 
       children.push(
         new Paragraph({
           alignment: pRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           bidirectional: pRtl,
-          indent: pRtl ? { right: 360, hanging: 360 } : { left: 360, hanging: 360 },
-          spacing: { before: 45, after: 45, line: typoConfig.lineSpacing },
+          contextualSpacing: true,
+          indent: pRtl ? { right: listRightTwips, hanging: 340 } : { left: listRightTwips, hanging: 340 },
+          spacing: { before: 35, after: 45, line: typoConfig.lineSpacing },
           children: [
             new TextRun(
               createDualScriptRunOptions(`${prefixSymbol} `, typoConfig, pRtl, 'body', {
@@ -1206,19 +1554,22 @@ export async function buildDocxBinary(options, deps) {
           ],
         })
       );
+      lastElementType = 'content';
       continue;
     }
 
-    // Bullet lists
+    // Bullet lists (never double-prefix a line that already begins with a bullet or number after `- `)
     if (/^\s*[-*+]\s+/.test(line)) {
       const itemText = line.replace(/^\s*[-*+]\s+/, '');
       const pRtl = resolveParagraphDirection(itemText, isRtl);
+      const listRightTwips = 340 + indentLevel * 300;
       children.push(
         new Paragraph({
           alignment: pRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           bidirectional: pRtl,
-          indent: pRtl ? { right: 360, hanging: 360 } : { left: 360, hanging: 360 },
-          spacing: { before: 40, after: 40, line: typoConfig.lineSpacing },
+          contextualSpacing: true,
+          indent: pRtl ? { right: listRightTwips, hanging: 300 } : { left: listRightTwips, hanging: 300 },
+          spacing: { before: 30, after: 40, line: typoConfig.lineSpacing },
           children: [
             new TextRun(
               createDualScriptRunOptions('• ', typoConfig, pRtl, 'body', {
@@ -1230,6 +1581,7 @@ export async function buildDocxBinary(options, deps) {
           ],
         })
       );
+      lastElementType = 'content';
       continue;
     }
 
@@ -1249,25 +1601,115 @@ export async function buildDocxBinary(options, deps) {
           children: parseInlineRuns(quoteText, 'quote', footnoteIdMap, { color: palette.bodyText }, qRtl),
         })
       );
+      lastElementType = 'content';
+      continue;
+    }
+
+    // Standalone Holy Quranic Verse block (﴿...﴾) — publication-grade centered framing with keepLines
+    if (/^﴿[^﴾]+﴾\s*$/.test(line)) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          bidirectional: true,
+          keepLines: true,
+          widowControl: true,
+          spacing: { before: 120, after: 120, line: Math.max(340, typoConfig.lineSpacing) },
+          indent: { left: convertInchesToTwip(0.25), right: convertInchesToTwip(0.25) },
+          children: parseInlineRuns(
+            line,
+            'body',
+            footnoteIdMap,
+            { color: palette.quranText },
+            true
+          ),
+        })
+      );
+      lastElementType = 'content';
       continue;
     }
 
     // Standard paragraph
-    let cleanParaLine = line.replace(/\s*\|\s*$/, '').replace(/\s+\|\s+/g, '\t');
+    let cleanParaLine = line
+      .replace(/\s*(?<!\\)\|\s*$/, '')
+      .replace(/\s+(?<!\\)\|\s+/g, '\t')
+      .replace(/\\\|/g, '|');
     const pRtl = resolveParagraphDirection(cleanParaLine, isRtl);
+    const isMainQuestionLine = /^(?:\*\*)?(?:\[\s*السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[٠-٩\d]+)\s*\]|السؤال\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[٠-٩\d]+)|سؤال\s*[٠-٩\d]*:)/.test(
+      cleanParaLine
+    );
 
     children.push(
       new Paragraph({
         alignment: pRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         bidirectional: pRtl,
-        spacing: { before: 40, after: 120, line: typoConfig.lineSpacing },
-        children: parseInlineRuns(cleanParaLine, 'body', footnoteIdMap, { color: palette.bodyText }, pRtl),
+        widowControl: true,
+        ...(isMainQuestionLine ? { keepNext: true, keepLines: true } : {}),
+        spacing: {
+          before: isMainQuestionLine ? 140 : 30,
+          after: isMainQuestionLine ? 80 : 100,
+          line: typoConfig.lineSpacing,
+        },
+        children: parseInlineRuns(
+          cleanParaLine,
+          'body',
+          footnoteIdMap,
+          { color: isMainQuestionLine ? palette.questionText : palette.bodyText },
+          pRtl
+        ),
       })
     );
+    lastElementType = 'content';
   }
 
+  flushPoetryBlock();
   if (inTable) flushTable();
   if (inCodeBlock) flushCodeBlock();
+
+  const defaultAlignment = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
+
+  const pageFooter =
+    Footer && PageNumber
+      ? {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                bidirectional: isRtl,
+                spacing: { before: 40, after: 0 },
+                children: isRtl
+                  ? [
+                      new TextRun(
+                        createDualScriptRunOptions('صفحة ', typoConfig, true, 'footnote', {
+                          color: '64748B',
+                        })
+                      ),
+                      new TextRun({ children: [PageNumber.CURRENT], color: '475569', size: 22, sizeComplexScript: 22 }),
+                      new TextRun(
+                        createDualScriptRunOptions(' من ', typoConfig, true, 'footnote', {
+                          color: '64748B',
+                        })
+                      ),
+                      new TextRun({ children: [PageNumber.TOTAL_PAGES], color: '475569', size: 22, sizeComplexScript: 22 }),
+                    ]
+                  : [
+                      new TextRun(
+                        createDualScriptRunOptions('Page ', typoConfig, false, 'footnote', {
+                          color: '64748B',
+                        })
+                      ),
+                      new TextRun({ children: [PageNumber.CURRENT], color: '475569', size: 22 }),
+                      new TextRun(
+                        createDualScriptRunOptions(' of ', typoConfig, false, 'footnote', {
+                          color: '64748B',
+                        })
+                      ),
+                      new TextRun({ children: [PageNumber.TOTAL_PAGES], color: '475569', size: 22 }),
+                    ],
+              }),
+            ],
+          }),
+        }
+      : undefined;
 
   const docConfig = {
     creator: author,
@@ -1289,7 +1731,8 @@ export async function buildDocxBinary(options, deps) {
           },
           paragraph: {
             alignment: defaultAlignment,
-            spacing: { line: typoConfig.lineSpacing, after: 120 },
+            widowControl: true,
+            spacing: { line: typoConfig.lineSpacing, after: 100 },
             ...(isRtl ? { bidirectional: true } : {}),
           },
         },
@@ -1300,17 +1743,18 @@ export async function buildDocxBinary(options, deps) {
         properties: {
           page: {
             size: {
-              width: 11906, // A4 width in twips
+              width: a4WidthTwips, // A4 width in twips
               height: 16838, // A4 height in twips
             },
             margin: {
               top: convertInchesToTwip(0.68),
               bottom: convertInchesToTwip(0.68),
-              left: convertInchesToTwip(0.7),
-              right: convertInchesToTwip(0.7),
+              left: marginSideTwips,
+              right: marginSideTwips,
             },
           },
         },
+        ...(pageFooter ? { footers: pageFooter } : {}),
         children,
       },
     ],

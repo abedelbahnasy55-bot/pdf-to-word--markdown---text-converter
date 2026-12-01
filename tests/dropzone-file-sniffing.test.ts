@@ -9,7 +9,7 @@ import { FILE_CANDIDATES } from './fixtures/curriculum';
  *   E1  src/components/Dropzone.tsx   `const isPdf =` + the two lines after it
  *   E2  src/components/Dropzone.tsx   `if (isPdf || isImg || isWord)`
  *   E3  src/components/Dropzone.tsx   the `accept="..."` attribute of the file input
- *   E4  src/components/Dropzone.tsx   getFileIcon branches (`name.endsWith('.docx')...`, then `.pdf`)
+ *   E4  src/components/Dropzone.tsx   getFileTypeTag branches (`if (/\\.docx?$/.test(lower))`, then `if (/\\.pdf$/.test(lower))`)
  *   E5  src/components/Dropzone.tsx   `(f) => f.type.startsWith('image/')...` (de-noise banner)
  *
  * E1/E2/E3/E4 must agree about which files the app accepts; E5 is a second, separate image
@@ -22,8 +22,8 @@ const E1 = extractConstBlock('src/components/Dropzone.tsx', 'const isPdf =', {
 });
 const E2 = extractIfCondition('src/components/Dropzone.tsx', 'if (isPdf || isImg || isWord)');
 const E3 = extractAttr('src/components/Dropzone.tsx', 'accept=', 'accept');
-const E4doc = extractIfCondition('src/components/Dropzone.tsx', "if (name.endsWith('.docx') || name.endsWith('.doc'))");
-const E4pdf = extractIfCondition('src/components/Dropzone.tsx', "if (name.endsWith('.pdf'))", { from: E4doc.startLine + 1 });
+const E4doc = extractIfCondition('src/components/Dropzone.tsx', 'if (/\\.docx?$/.test(lower))');
+const E4pdf = extractIfCondition('src/components/Dropzone.tsx', 'if (/\\.pdf$/.test(lower))', { from: E4doc.startLine + 1 });
 const E5 = extractRawExpression('src/components/Dropzone.tsx', '(f) => f.type.startsWith');
 
 interface Sniffed {
@@ -148,25 +148,23 @@ describe('E. provenance', () => {
     `);
   });
 
-  it('E4 getFileIcon branches and the implicit default', () => {
+  it('E4 getFileTypeTag branches and the implicit default', () => {
     expect({
-      docBranch: { anchor: "if (name.endsWith('.docx') || name.endsWith('.doc'))", expr: E4doc.expr },
-      pdfBranch: { anchor: "if (name.endsWith('.pdf'))", expr: E4pdf.expr },
+      docBranch: { anchor: 'if (/\\.docx?$/.test(lower))', expr: E4doc.expr },
+      pdfBranch: { anchor: 'if (/\\.pdf$/.test(lower))', expr: E4pdf.expr },
       fullFunction: sourceSlice('src/components/Dropzone.tsx', E4doc.startLine, E4pdf.startLine + 1),
     }).toMatchInlineSnapshot(`
       {
         "docBranch": {
-          "anchor": "if (name.endsWith('.docx') || name.endsWith('.doc'))",
-          "expr": "name.endsWith('.docx') || name.endsWith('.doc')",
+          "anchor": "if (/\\.docx?$/.test(lower))",
+          "expr": "/\\.docx?$/.test(lower)",
         },
-        "fullFunction": "    if (name.endsWith('.docx') || name.endsWith('.doc')) {
-            return <FileText className="w-5 h-5 text-blue-600" />;
-          }
-          if (name.endsWith('.pdf')) {
-            return <FileCode className="w-5 h-5 text-red-600" />;",
+        "fullFunction": "  if (/\\.docx?$/.test(lower)) return 'DOCX';
+        if (/\\.pdf$/.test(lower)) return 'PDF';
+        return 'IMG';",
         "pdfBranch": {
-          "anchor": "if (name.endsWith('.pdf'))",
-          "expr": "name.endsWith('.pdf')",
+          "anchor": "if (/\\.pdf$/.test(lower))",
+          "expr": "/\\.pdf$/.test(lower)",
         },
       }
     `);
@@ -618,8 +616,8 @@ describe('E. image extension sets: E1 vs E5 vs the accept list', () => {
           ext,
           E1_isImg: sniff(name, '').isImg,
           E5_deNoise: (E5.fn({ f: { name, type: '' } }) as (f: { name: string; type: string }) => boolean)({ name, type: '' }),
-          E4docBranch: E4doc.fn({ name: name.toLowerCase() }) === true,
-          E4pdfBranch: E4pdf.fn({ name: name.toLowerCase() }) === true,
+          E4docBranch: E4doc.fn({ lower: name.toLowerCase() }) === true,
+          E4pdfBranch: E4pdf.fn({ lower: name.toLowerCase() }) === true,
           acceptListAllows: acceptListAllows(name, ''),
         };
       }),

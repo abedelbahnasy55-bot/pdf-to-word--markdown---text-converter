@@ -8,12 +8,14 @@ import {
   GovernanceManager,
   registerGovernanceRoutes,
 } from '../server/governanceManager';
+import { registerBackgroundJobRoutes } from '../server/backgroundJobManager';
 import { registerTeamAuth } from '../server/teamAuth';
 import {
   apiCorsMiddleware,
   securityHeadersMiddleware,
 } from '../server/middleware/errorHandlers';
 import { buildDashboardMetrics } from '../src/components/admin/dashboardMetrics';
+import { collectHistoricalSyncPayloads } from '../src/utils/historySyncHelper';
 
 const tempDirs: string[] = [];
 
@@ -563,4 +565,427 @@ describe('AdminDashboardTab Recharts Metrics Builder', () => {
     expect(empty.overallSuccessRate).toBeNull();
   });
 });
+
+describe('Historical Conversion Recovery (.jobs/ Disk & Browser IndexedDB Sync)', () => {
+  it('scans legacy .jobs/job_* folders idempotently and preserves historical dates on client sync', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gov-hist-'));
+    tempDirs.push(tmpRoot);
+
+    // Create two historical server job directories on disk prior to GovernanceManager boot
+    const jobsDir = path.join(tmpRoot, '.jobs');
+    fs.mkdirSync(path.join(jobsDir, 'job_legacy_001'), { recursive: true });
+    fs.mkdirSync(path.join(jobsDir, 'job_user_002'), { recursive: true });
+
+    const fiveDaysAgo = Date.now() - 5 * 86_400_000;
+    const twoDaysAgo = Date.now() - 2 * 86_400_000;
+
+    fs.writeFileSync(
+      path.join(jobsDir, 'job_legacy_001', 'meta.json'),
+      JSON.stringify({
+        id: 'job_legacy_001',
+        fileName: 'كتاب التفسير القديم.pdf',
+        fileSize: 3_500_000,
+        mimeType: 'application/pdf',
+        status: 'completed',
+        totalPages: 120,
+        completedPages: 120,
+        digitalPages: 120,
+        ocrPages: 0,
+        createdAt: fiveDaysAgo,
+        updatedAt: fiveDaysAgo + 15_000,
+      })
+    );
+    fs.writeFileSync(
+      path.join(jobsDir, 'job_legacy_001', 'result.json'),
+      JSON.stringify({
+        totalPages: 120,
+        plainText: 'بسم الله الرحمن الرحيم الحمد لله رب العالمين',
+        conversionDurationMs: 14500,
+      })
+    );
+
+    fs.writeFileSync(
+      path.join(jobsDir, 'job_user_002', 'meta.json'),
+      JSON.stringify({
+        id: 'job_user_002',
+        fileName: 'مذكرة الفقه.pdf',
+        fileSize: 1_200_000,
+        mimeType: 'application/pdf',
+        status: 'failed',
+        totalPages: 15,
+        completedPages: 4,
+        createdAt: twoDaysAgo,
+        updatedAt: twoDaysAgo + 8000,
+        errorMessage: 'نفاد الحصة المؤقت',
+        clientId: 'usr_old_member',
+        clientIp: '198.51.100.44',
+        clientDevice: 'Firefox · Linux',
+      })
+    );
+
+    const app = express();
+    app.use(express.json());
+    registerTeamAuth(app, tmpRoot);
+    const gov = registerGovernanceRoutes(app, tmpRoot);
+
+    // Boot auto-scan should recover both disk jobs cleanly without needing manual call
+    const overviewAfterBoot = gov.getAdminOverview();
+    expect(overviewAfterBoot.summary.totalConversions).toBe(2);
+    expect(overviewAfterBoot.summary.completedConversions).toBe(1);
+    expect(overviewAfterBoot.summary.failedConversions).toBe(1);
+    expect(overviewAfterBoot.summary.totalPagesConverted).toBe(120);
+    expect(overviewAfterBoot.users.some((u) => u.clientId === 'legacy_server_jobs')).toBe(true);
+    expect(overviewAfterBoot.users.some((u) => u.clientId === 'usr_old_member')).toBe(true);
+
+    // Repeated disk scan must NOT duplicate
+    const repeatScan = gov.syncHistoricalJobsFromDisk(true);
+    expect(repeatScan.scannedJobs).toBe(2);
+    expect(repeatScan.importedJobs).toBe(0);
+
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      // Configure strict daily limit of 10 pages/user and verify syncing a 10-day-old 80-page book does NOT eat today's quota
+      gov.updateSiteControls({
+        globalLimits: { dailyPageQuotaPerUser: 10 },
+      });
+
+      const tenDaysAgo = Date.now() - 10 * 86_400_000;
+      const syncRes1 = await fetch(`${baseUrl}/api/client/sync-history`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Id': 'usr_returning',
+          'X-Client-Device': encodeURIComponent('Edge · Windows'),
+        },
+        body: JSON.stringify({
+          items: [
+            {
+              id: 'saved_conv_old_99',
+              fileName: 'موسوعة الحديث.pdf',
+              fileSize: 8_000_000,
+              totalPages: 80,
+              wordsCount: 18000,
+              charsCount: 95000,
+              durationMs: 42000,
+              status: 'completed',
+              timestamp: tenDaysAgo,
+            },
+          ],
+        }),
+      });
+      expect(syncRes1.status).toBe(200);
+      const syncBody1 = (await syncRes1.json()) as any;
+      expect(syncBody1.importedCount).toBe(1);
+
+      // Re-sending same item id is skipped idempotently
+      const syncRes2 = await fetch(`${baseUrl}/api/client/sync-history`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Id': 'usr_returning',
+        },
+        body: JSON.stringify({
+          items: [
+            {
+              id: 'saved_conv_old_99',
+              fileName: 'موسوعة الحديث.pdf',
+              totalPages: 80,
+              timestamp: tenDaysAgo,
+            },
+          ],
+        }),
+      });
+      const syncBody2 = (await syncRes2.json()) as any;
+      expect(syncBody2.importedCount).toBe(0);
+      expect(syncBody2.skippedCount).toBe(1);
+
+      // Returning user still has full today's quota available because historical item landed on tenDaysAgo bucket
+      const quotaCheck = gov.checkActionAllowed(
+        {
+          clientId: 'usr_returning',
+          ip: '127.0.0.1',
+          userAgent: 'Edge',
+          deviceLabel: 'Edge · Windows',
+          fromExplicitHeader: true,
+        },
+        'convert',
+        { fileName: 'new_today.pdf' }
+      );
+      expect(quotaCheck.allowed).toBe(true);
+
+      // Admin manual sync endpoint scans disk and returns full reconciled overview
+      const adminSyncRes = await fetch(`${baseUrl}/api/admin/sync-history`, {
+        method: 'POST',
+      });
+      expect(adminSyncRes.status).toBe(200);
+      const adminSyncJson = (await adminSyncRes.json()) as any;
+      expect(adminSyncJson.success).toBe(true);
+      expect(adminSyncJson.summary.totalConversions).toBe(3);
+      expect(adminSyncJson.summary.totalPagesConverted).toBe(200);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('deduplicates savedItems and persistedBatch items inside collectHistoricalSyncPayloads', () => {
+    const baseTs = 1_760_000_000_000;
+    const payloads = collectHistoricalSyncPayloads(
+      [
+        {
+          id: 'conv_1',
+          timestamp: baseTs,
+          fileName: 'book.pdf',
+          fileSize: 2048,
+          totalPages: 12,
+          title: 'Book',
+          isDownloaded: true,
+          result: {
+            title: 'Book',
+            detectedLanguage: 'العربية',
+            textDirection: 'rtl',
+            markdown: '# عنوان',
+            plainText: 'عنوان الكتاب الكامل',
+            totalPages: 12,
+            conversionDurationMs: 2500,
+          },
+        },
+      ],
+      [
+        // Same file within 1 minute should be deduplicated against savedItems
+        {
+          id: 'b_dup',
+          name: 'book.pdf',
+          size: 2048,
+          status: 'done',
+          lastUpdatedAt: baseTs + 5000,
+        },
+        // Pending items are skipped
+        {
+          id: 'b_pending',
+          name: 'waiting.pdf',
+          size: 1000,
+          status: 'pending',
+          lastUpdatedAt: baseTs + 90_000,
+        },
+        // Distinct failed item is included
+        {
+          id: 'b_err',
+          name: 'broken.pdf',
+          size: 500,
+          status: 'error',
+          error: 'فشل التحليل',
+          lastUpdatedAt: baseTs + 300_000,
+        },
+      ],
+      { forceAll: true }
+    );
+
+    expect(payloads).toHaveLength(2);
+    expect(payloads[0].id).toBe('saved_conv_1');
+    expect(payloads[0].totalPages).toBe(12);
+    expect(payloads[1].id).toBe('batch_b_err');
+    expect(payloads[1].status).toBe('failed');
+  });
+
+  it('enforces siteControls (pause, file size cap, user block) across /api/jobs/upload/init, chunk, and complete', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gov-chunk-test-'));
+    tempDirs.push(tmpRoot);
+
+    const app = express();
+    app.use(express.json());
+    registerTeamAuth(app, tmpRoot);
+    const gov = registerGovernanceRoutes(app, tmpRoot);
+    const jobMgr = registerBackgroundJobRoutes(app, tmpRoot, (() => ({})) as any);
+    jobMgr.setGovernanceManager(gov);
+
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      // 1. Oversized declared fileSize on /api/jobs/upload/init is rejected with 413
+      gov.updateSiteControls({
+        globalLimits: { maxFileSizeMb: 1 },
+      });
+      const oversizeRes = await fetch(`${baseUrl}/api/jobs/upload/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Id': 'usr_chunk_test',
+        },
+        body: JSON.stringify({
+          fileName: 'huge.pdf',
+          fileSize: 5 * 1024 * 1024,
+          mimeType: 'application/pdf',
+          totalChunks: 1,
+        }),
+      });
+      expect(oversizeRes.status).toBe(403);
+      const oversizeBody = (await oversizeRes.json()) as any;
+      expect(oversizeBody.blocked).toBe(true);
+      expect(oversizeBody.blockScope).toBe('limit');
+
+      // 2. Global conversions pause rejects /api/jobs/upload/init with custom admin message
+      gov.updateSiteControls({
+        conversionsEnabled: false,
+        conversionsPausedMessage: 'التحويل متوقف للصيانة حالياً.',
+        globalLimits: { maxFileSizeMb: 0 },
+      });
+      const pausedRes = await fetch(`${baseUrl}/api/jobs/upload/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Id': 'usr_chunk_test',
+        },
+        body: JSON.stringify({
+          fileName: 'valid.pdf',
+          fileSize: 1024,
+          mimeType: 'application/pdf',
+          totalChunks: 1,
+        }),
+      });
+      expect(pausedRes.status).toBe(403);
+      const pausedBody = (await pausedRes.json()) as any;
+      expect(pausedBody.blocked).toBe(true);
+      expect(pausedBody.error).toContain('التحويل متوقف للصيانة حالياً.');
+
+      // 3. Re-enable init -> start upload -> block user before /complete -> /complete rejects with 403
+      gov.updateSiteControls({ conversionsEnabled: true });
+      const initOk = await fetch(`${baseUrl}/api/jobs/upload/init`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Id': 'usr_chunk_test',
+        },
+        body: JSON.stringify({
+          fileName: 'ok.pdf',
+          fileSize: 32,
+          mimeType: 'application/pdf',
+          totalChunks: 1,
+        }),
+      });
+      expect(initOk.status).toBe(200);
+      const { uploadId } = (await initOk.json()) as { uploadId: string };
+
+      const chunkOk = await fetch(`${baseUrl}/api/jobs/upload/chunk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-Client-Id': 'usr_chunk_test',
+          'X-Upload-Id': uploadId,
+          'X-Chunk-Index': '0',
+          'X-Chunk-Offset': '0',
+        },
+        body: Buffer.from('%PDF-1.4\n%%EOF\n'),
+      });
+      expect(chunkOk.status).toBe(200);
+
+      gov.updateUserControls('usr_chunk_test', {
+        accessMode: 'block_conversions',
+        customBlockMessage: 'تم إيقاف التحويل لهذا الحساب.',
+      });
+      const completeBlocked = await fetch(`${baseUrl}/api/jobs/upload/complete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Id': 'usr_chunk_test',
+        },
+        body: JSON.stringify({ uploadId }),
+      });
+      expect(completeBlocked.status).toBe(403);
+      const completeBlockedBody = (await completeBlocked.json()) as any;
+      expect(completeBlockedBody.error).toContain('تم إيقاف التحويل لهذا الحساب.');
+    } finally {
+      jobMgr.shutdown();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('preserves blocked attempt counts in todayBucket when reconciling summary.todayConversions', () => {
+    const fixedNow = new Date(2026, 10, 24, 12, 0, 0).getTime();
+    const metrics = buildDashboardMetrics({
+      windowDays: 7,
+      topUsersSort: 'conversions',
+      now: fixedNow,
+      summary: {
+        totalUsers: 1,
+        onlineRecentlyCount: 1,
+        blockedUsersCount: 0,
+        totalConversions: 5,
+        completedConversions: 5,
+        failedConversions: 0,
+        blockedAttempts: 2,
+        totalPagesConverted: 20,
+        todayConversions: 5,
+        todayPages: 20,
+      },
+      users: [],
+      logs: [
+        {
+          id: 'l1',
+          clientId: 'u1',
+          ip: '127.0.0.1',
+          deviceLabel: 'Chrome',
+          fileName: 'a.pdf',
+          fileSize: 100,
+          mimeType: 'application/pdf',
+          operation: 'convert',
+          status: 'completed',
+          pagesCount: 10,
+          wordsCount: 100,
+          charsCount: 500,
+          extractionMethod: 'direct',
+          durationMs: 1200,
+          startedAt: fixedNow - 1000,
+        },
+        {
+          id: 'l2',
+          clientId: 'u1',
+          ip: '127.0.0.1',
+          deviceLabel: 'Chrome',
+          fileName: 'b.pdf',
+          fileSize: 100,
+          mimeType: 'application/pdf',
+          operation: 'convert',
+          status: 'blocked',
+          pagesCount: 0,
+          wordsCount: 0,
+          charsCount: 0,
+          extractionMethod: 'blocked',
+          durationMs: 0,
+          startedAt: fixedNow - 500,
+        },
+        {
+          id: 'l3',
+          clientId: 'u1',
+          ip: '127.0.0.1',
+          deviceLabel: 'Chrome',
+          fileName: 'c.pdf',
+          fileSize: 100,
+          mimeType: 'application/pdf',
+          operation: 'convert',
+          status: 'blocked',
+          pagesCount: 0,
+          wordsCount: 0,
+          charsCount: 0,
+          extractionMethod: 'blocked',
+          durationMs: 0,
+          startedAt: fixedNow - 200,
+        },
+      ],
+    });
+
+    const today = metrics.dailySeries[metrics.dailySeries.length - 1];
+    expect(today.blocked).toBe(2);
+    expect(today.total).toBe(7); // 5 non-blocked + 2 blocked preserved accurately
+    expect(today.pages).toBe(20);
+  });
+});
+
+
 

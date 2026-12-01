@@ -76,13 +76,24 @@ function parseDocumentXml(xmlText: string, footnotesMap: Record<string, string>)
 
   const children = Array.from(body.childNodes);
 
+  const referencedFootnoteIds: string[] = [];
+  const referencedFootnoteSet = new Set<string>();
+
   for (const node of children) {
     const nodeName = node.nodeName;
 
     // Paragraph
     if (nodeName === 'w:p') {
       const p = node as Element;
-      const { text, mdText, headingLevel, isListItem, listNum, hasPageBreak } = parseParagraphElement(p, footnotesMap);
+      const { text, mdText, headingLevel, isListItem, listNum, hasPageBreak, fnIds } =
+        parseParagraphElement(p, footnotesMap);
+
+      for (const fnId of fnIds) {
+        if (!referencedFootnoteSet.has(fnId)) {
+          referencedFootnoteSet.add(fnId);
+          referencedFootnoteIds.push(fnId);
+        }
+      }
 
       if (hasPageBreak) {
         markdownLines.push('---PAGE_BREAK---');
@@ -118,7 +129,12 @@ function parseDocumentXml(xmlText: string, footnotesMap: Record<string, string>)
     // Table
     if (nodeName === 'w:tbl') {
       const tbl = node as Element;
-      const tableData = parseTableElement(tbl, footnotesMap);
+      const tableData = parseTableElement(tbl, footnotesMap, (fnId) => {
+        if (!referencedFootnoteSet.has(fnId)) {
+          referencedFootnoteSet.add(fnId);
+          referencedFootnoteIds.push(fnId);
+        }
+      });
       if (tableData.length > 0) {
         extractedTables.push(tableData);
         const mdTable = formatMarkdownTable(tableData);
@@ -132,6 +148,21 @@ function parseDocumentXml(xmlText: string, footnotesMap: Record<string, string>)
         plainTextLines.push('');
       }
     }
+  }
+
+  const footnoteDefs = referencedFootnoteIds
+    .filter((id) => Boolean(footnotesMap[id]?.trim()))
+    .map((id) => `[^${id}]: ${footnotesMap[id].trim()}`);
+
+  if (footnoteDefs.length > 0) {
+    markdownLines.push('', '---', '', ...footnoteDefs);
+    plainTextLines.push(
+      '',
+      '------------------------',
+      ...referencedFootnoteIds
+        .filter((id) => Boolean(footnotesMap[id]?.trim()))
+        .map((id) => `[${id}] ${footnotesMap[id].trim()}`)
+    );
   }
 
   const finalMarkdown = markdownLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -158,7 +189,8 @@ function parseParagraphElement(p: Element, footnotesMap: Record<string, string>)
   const pStyle = p.getElementsByTagName('w:pStyle')[0];
   let headingLevel = 0;
   if (pStyle) {
-    const val = pStyle.getAttribute('w:val')?.toLowerCase() || '';
+    const rawVal = pStyle.getAttribute('w:val')?.toLowerCase() || '';
+    const val = rawVal.replace(/[\s\-_]+/g, '');
     if (val.includes('heading1') || val === 'title' || val === 'h1') headingLevel = 1;
     else if (val.includes('heading2') || val === 'subtitle' || val === 'h2') headingLevel = 2;
     else if (val.includes('heading3') || val === 'h3') headingLevel = 3;
@@ -177,88 +209,113 @@ function parseParagraphElement(p: Element, footnotesMap: Record<string, string>)
   let text = '';
   let mdText = '';
   let hasPageBreak = false;
+  const fnIds: string[] = [];
 
-  const runs = p.childNodes;
-  for (let i = 0; i < runs.length; i++) {
-    const child = runs[i] as Element;
-    if (child.nodeName === 'w:r') {
-      const rPr = child.getElementsByTagName('w:rPr')[0];
-      const bEl = rPr?.getElementsByTagName('w:b')[0];
-      const iEl = rPr?.getElementsByTagName('w:i')[0];
-      const uEl = rPr?.getElementsByTagName('w:u')[0];
-      const strikeEl = rPr?.getElementsByTagName('w:strike')[0];
-      const vertEl = rPr?.getElementsByTagName('w:vertAlign')[0];
+  const processRun = (runEl: Element) => {
+    const rPr = runEl.getElementsByTagName('w:rPr')[0];
+    const bEl = rPr?.getElementsByTagName('w:b')[0];
+    const iEl = rPr?.getElementsByTagName('w:i')[0];
+    const uEl = rPr?.getElementsByTagName('w:u')[0];
+    const strikeEl = rPr?.getElementsByTagName('w:strike')[0];
+    const vertEl = rPr?.getElementsByTagName('w:vertAlign')[0];
 
-      const isBold = Boolean(bEl && bEl.getAttribute('w:val') !== '0' && bEl.getAttribute('w:val') !== 'false');
-      const isItalic = Boolean(iEl && iEl.getAttribute('w:val') !== '0' && iEl.getAttribute('w:val') !== 'false');
-      const uVal = uEl?.getAttribute('w:val')?.toLowerCase();
-      const isUnderline = Boolean(uEl && uVal !== 'none' && uVal !== 'false' && uVal !== '0');
-      const strikeVal = strikeEl?.getAttribute('w:val')?.toLowerCase();
-      const isStrike = Boolean(strikeEl && strikeVal !== 'false' && strikeVal !== '0');
-      const vertVal = vertEl?.getAttribute('w:val')?.toLowerCase();
-      const isSuperscript = vertVal === 'superscript';
-      const isSubscript = vertVal === 'subscript';
+    const isBold = Boolean(bEl && bEl.getAttribute('w:val') !== '0' && bEl.getAttribute('w:val') !== 'false');
+    const isItalic = Boolean(iEl && iEl.getAttribute('w:val') !== '0' && iEl.getAttribute('w:val') !== 'false');
+    const uVal = uEl?.getAttribute('w:val')?.toLowerCase();
+    const isUnderline = Boolean(uEl && uVal !== 'none' && uVal !== 'false' && uVal !== '0');
+    const strikeVal = strikeEl?.getAttribute('w:val')?.toLowerCase();
+    const isStrike = Boolean(strikeEl && strikeVal !== 'false' && strikeVal !== '0');
+    const vertVal = vertEl?.getAttribute('w:val')?.toLowerCase();
+    const isSuperscript = vertVal === 'superscript';
+    const isSubscript = vertVal === 'subscript';
 
-      // Check for page break in run: both standard <w:br w:type="page"/> and Word's <w:lastRenderedPageBreak/>
-      const brElements = child.getElementsByTagName('w:br');
-      for (let b = 0; b < brElements.length; b++) {
-        if (brElements[b].getAttribute('w:type') === 'page') {
+    let runText = '';
+    const runChildren = Array.from(runEl.childNodes);
+    for (const rc of runChildren) {
+      if (rc.nodeName === 'w:t') {
+        runText += rc.textContent || '';
+      } else if (rc.nodeName === 'w:tab') {
+        runText += '\t';
+      } else if (rc.nodeName === 'w:cr') {
+        runText += '\n';
+      } else if (rc.nodeName === 'w:noBreakHyphen') {
+        runText += '-';
+      } else if (rc.nodeName === 'w:br') {
+        const brType = (rc as Element).getAttribute('w:type');
+        if (brType === 'page') {
           hasPageBreak = true;
+        } else {
+          runText += '\n';
         }
-      }
-      const lastRenderedBreaks = child.getElementsByTagName('w:lastRenderedPageBreak');
-      if (lastRenderedBreaks.length > 0) {
+      } else if (rc.nodeName === 'w:lastRenderedPageBreak') {
         hasPageBreak = true;
-      }
-
-      // Check for text
-      const tElements = child.getElementsByTagName('w:t');
-      let runText = '';
-      for (let j = 0; j < tElements.length; j++) {
-        runText += tElements[j].textContent || '';
-      }
-
-      // Check footnote reference
-      const fnRef = child.getElementsByTagName('w:footnoteReference')[0];
-      if (fnRef) {
-        const fnId = fnRef.getAttribute('w:id');
+      } else if (rc.nodeName === 'w:footnoteReference') {
+        const fnId = (rc as Element).getAttribute('w:id');
         if (fnId && footnotesMap[fnId]) {
           runText += ` [^${fnId}]`;
+          fnIds.push(fnId);
         }
       }
-
-      text += runText;
-
-      let formattedRun = runText;
-      if (runText.trim()) {
-        if (isBold && isItalic) {
-          formattedRun = `***${formattedRun}***`;
-        } else if (isBold) {
-          formattedRun = `**${formattedRun}**`;
-        } else if (isItalic) {
-          formattedRun = `*${formattedRun}*`;
-        }
-        if (isUnderline) {
-          formattedRun = `<u>${formattedRun}</u>`;
-        }
-        if (isStrike) {
-          formattedRun = `~~${formattedRun}~~`;
-        }
-        if (isSuperscript) {
-          formattedRun = `<sup>${formattedRun}</sup>`;
-        } else if (isSubscript) {
-          formattedRun = `<sub>${formattedRun}</sub>`;
-        }
-      }
-
-      mdText += formattedRun;
     }
-  }
 
-  return { text, mdText, headingLevel, isListItem, listNum, hasPageBreak };
+    text += runText;
+
+    let formattedRun = runText;
+    if (runText.trim()) {
+      if (isBold && isItalic) {
+        formattedRun = `***${formattedRun}***`;
+      } else if (isBold) {
+        formattedRun = `**${formattedRun}**`;
+      } else if (isItalic) {
+        formattedRun = `*${formattedRun}*`;
+      }
+      if (isUnderline) {
+        formattedRun = `<u>${formattedRun}</u>`;
+      }
+      if (isStrike) {
+        formattedRun = `~~${formattedRun}~~`;
+      }
+      if (isSuperscript) {
+        formattedRun = `<sup>${formattedRun}</sup>`;
+      } else if (isSubscript) {
+        formattedRun = `<sub>${formattedRun}</sub>`;
+      }
+    }
+
+    mdText += formattedRun;
+  };
+
+  const walkContainer = (container: Node) => {
+    const children = Array.from(container.childNodes);
+    for (const child of children) {
+      const name = child.nodeName;
+      if (name === 'w:del' || name === 'w:pPr' || name === 'w:rPr' || name === 'w:bookmarkStart' || name === 'w:bookmarkEnd') {
+        continue;
+      }
+      if (name === 'w:r') {
+        processRun(child as Element);
+      } else if (
+        name === 'w:hyperlink' ||
+        name === 'w:ins' ||
+        name === 'w:smartTag' ||
+        name === 'w:sdt' ||
+        name === 'w:sdtContent'
+      ) {
+        walkContainer(child);
+      }
+    }
+  };
+
+  walkContainer(p);
+
+  return { text, mdText, headingLevel, isListItem, listNum, hasPageBreak, fnIds };
 }
 
-function parseTableElement(tbl: Element, footnotesMap: Record<string, string>): string[][] {
+function parseTableElement(
+  tbl: Element,
+  footnotesMap: Record<string, string>,
+  onFootnoteId?: (fnId: string) => void
+): string[][] {
   const rows: string[][] = [];
   const trElements = tbl.getElementsByTagName('w:tr');
 
@@ -273,7 +330,8 @@ function parseTableElement(tbl: Element, footnotesMap: Record<string, string>): 
       const cellParagraphs: string[] = [];
 
       for (let k = 0; k < pElements.length; k++) {
-        const { mdText } = parseParagraphElement(pElements[k], footnotesMap);
+        const { mdText, fnIds } = parseParagraphElement(pElements[k], footnotesMap);
+        for (const id of fnIds) onFootnoteId?.(id);
         if (mdText.trim()) {
           cellParagraphs.push(mdText.trim());
         }

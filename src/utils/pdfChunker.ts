@@ -24,39 +24,33 @@ export function getRecommendedPagesPerChunk(
 
   if (mode === 'maximum_savings') {
     if (totalPages <= 3) baseRecommendation = 1;
-    else if (totalPages <= 10) baseRecommendation = 2;
-    else if (totalPages <= 30) baseRecommendation = 5;
-    else if (totalPages <= 80) baseRecommendation = 8;
-    else if (totalPages <= 200) baseRecommendation = 12;
-    else baseRecommendation = 15;
-  } else if (mode === 'high_fidelity') {
-    if (totalPages <= 6) baseRecommendation = 1;
-    else if (totalPages <= 20) baseRecommendation = 2;
-    else if (totalPages <= 50) baseRecommendation = 3;
-    else if (totalPages <= 100) baseRecommendation = 5;
-    else baseRecommendation = 8;
-  } else {
-    // 'balanced' (Default):
-    if (totalPages <= 4) baseRecommendation = 1;
     else if (totalPages <= 12) baseRecommendation = 2;
-    else if (totalPages <= 40) baseRecommendation = 4;
-    else if (totalPages <= 100) baseRecommendation = 6;
-    else if (totalPages <= 200) baseRecommendation = 8;
+    else if (totalPages <= 60) baseRecommendation = 3;
+    else if (totalPages <= 400) baseRecommendation = 4;
+    else if (totalPages <= 1500) baseRecommendation = 6;
     else baseRecommendation = 10;
+  } else if (mode === 'high_fidelity') {
+    if (totalPages <= 10) baseRecommendation = 1;
+    else if (totalPages <= 40) baseRecommendation = 2;
+    else baseRecommendation = 3;
+  } else {
+    // 'balanced':
+    if (totalPages <= 6) baseRecommendation = 1;
+    else if (totalPages <= 24) baseRecommendation = 2;
+    else if (totalPages <= 80) baseRecommendation = 3;
+    else if (totalPages <= 500) baseRecommendation = 4;
+    else baseRecommendation = 6;
   }
 
   // Byte-budget awareness: calculate average page weight
   if (fileSizeBytes && totalPages > 0) {
     const avgBytesPerPage = fileSizeBytes / totalPages;
     if (avgBytesPerPage > 1.2 * 1024 * 1024) {
-      // Very heavy scanned pages (>1.2MB per page): maximum 2 pages per chunk
+      baseRecommendation = 1;
+    } else if (avgBytesPerPage > 550 * 1024) {
       baseRecommendation = Math.min(baseRecommendation, 2);
-    } else if (avgBytesPerPage > 600 * 1024) {
-      // Moderately heavy scanned pages (>600KB per page): maximum 4 pages per chunk
-      baseRecommendation = Math.min(baseRecommendation, 4);
-    } else if (avgBytesPerPage > 300 * 1024) {
-      // Standard pages (>300KB per page): maximum 6 pages per chunk
-      baseRecommendation = Math.min(baseRecommendation, 6);
+    } else if (avgBytesPerPage > 280 * 1024) {
+      baseRecommendation = Math.min(baseRecommendation, 3);
     }
   }
 
