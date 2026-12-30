@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Standalone Python CLI Batch Runner v3.1.0 for PDF, Image & Markdown Conversion.
+Standalone Python CLI Batch Runner v3.5.0 for PDF, Image & Markdown Conversion.
 - Digital-first extraction (/api/extract-direct-pdf -> /api/convert-pdf) with HTTP 429 retryAfterSeconds support.
+- Vector SVG & cropped diagram extraction (--diagrams=auto|svg|crop|off) embedded inside Word (.docx).
 - Calibrated bilingual Word (.docx) export via /api/export-docx with Smart Numbering Engine presets.
 - Direct Google Gemini REST API mode using x-goog-api-key header (never query string) and safe thinkingConfig.
 - Automatic resumption via batch_resume.json and scheduled ZIP packaging every N books.
 
 Usage:
-    python batch_runner.py --input="./books" --output="./converted" --bundle-size=15 --numbering-preset=fix_anomalies_only
+    python batch_runner.py --input="./books" --output="./converted" --bundle-size=15 --diagrams=auto --numbering-preset=fix_anomalies_only
 """
 
 import os
@@ -21,7 +22,7 @@ import urllib.error
 import zipfile
 from datetime import datetime
 
-RUNNER_VERSION = "3.1.0"
+RUNNER_VERSION = "3.5.0"
 
 SUPPORTED_EXTS = (".pdf", ".png", ".jpg", ".jpeg", ".webp", ".md", ".txt")
 
@@ -48,23 +49,72 @@ UNIFIED_OCR_PROMPT = (
 )
 
 _TEAM_SESSION_TOKEN = ""
+_SERVER_AUTH_REDIRECTED = False
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"Auth redirect ({code}) -> {newurl}", headers, fp)
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+
+
+def _load_local_env_defaults():
+    merged = {}
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(script_dir, ".env"),
+        os.path.join(os.getcwd(), ".env"),
+        os.path.join(os.path.expanduser("~"), ".config", "books-word-converter", ".env"),
+    ]
+    for path_item in candidates:
+        if os.path.isfile(path_item):
+            try:
+                with open(path_item, "r", encoding="utf-8") as f:
+                    for raw in f:
+                        line = raw.strip()
+                        if not line or line.startswith("#") or "=" not in line:
+                            continue
+                        k, v = line.split("=", 1)
+                        k = k.strip().removeprefix("export ").strip()
+                        v = v.strip().strip('"').strip("'")
+                        if k and v and k not in merged:
+                            merged[k] = v
+            except Exception:
+                pass
+    return merged
 
 
 def parse_arguments():
+    dotenv = _load_local_env_defaults()
+    default_server = (
+        os.getenv("CONVERTER_SERVER_URL")
+        or dotenv.get("CONVERTER_SERVER_URL")
+        or "https://pdf-to-word-markdown-text-converter.ai.studio"
+    )
+    if (
+        "ais-dev-" in default_server or "ais-pre-" in default_server
+    ) and ".run.app" in default_server:
+        default_server = "https://pdf-to-word-markdown-text-converter.ai.studio"
+    default_api_key = (
+        os.getenv("GEMINI_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+        or dotenv.get("GEMINI_API_KEY")
+        or dotenv.get("GOOGLE_API_KEY")
+        or ""
+    )
+    default_team_code = os.getenv("TEAM_ACCESS_CODE") or dotenv.get("TEAM_ACCESS_CODE") or ""
+
     parser = argparse.ArgumentParser(
         description="تحويل دفعات الكتب الضخمة محلياً لملفات Word (.docx) و Markdown وحزم ZIP"
     )
     parser.add_argument("--input", "-i", required=True, help="مسار مجلد الكتب (PDF / صور / Markdown)")
     parser.add_argument("--output", "-o", default="./converted_output", help="مسار مجلد حفظ المخرجات وحزم ZIP")
     parser.add_argument("--bundle-size", "-b", type=int, default=15, help="عدد الكتب في كل حزمة مضغوطة ZIP")
-    parser.add_argument(
-        "--server",
-        "-s",
-        default=os.getenv("CONVERTER_SERVER_URL", "https://pdf-to-word-markdown-text-converter.ai.studio"),
-        help="رابط سيرفر التحويل",
-    )
-    parser.add_argument("--team-code", default=os.getenv("TEAM_ACCESS_CODE", ""), help="رمز دخول الفريق في حال تفعيل القفل")
-    parser.add_argument("--api-key", "-k", default=os.getenv("GEMINI_API_KEY", ""), help="مفتاح Gemini API للاتصال المباشر الاحتياطي")
+    parser.add_argument("--server", "-s", default=default_server, help="رابط سيرفر التحويل")
+    parser.add_argument("--team-code", default=default_team_code, help="رمز دخول الفريق في حال تفعيل القفل")
+    parser.add_argument("--api-key", "-k", default=default_api_key, help="مفتاح Gemini API للاتصال المباشر الاحتياطي")
     parser.add_argument(
         "--font-profile",
         "-f",
@@ -78,6 +128,12 @@ def parse_arguments():
         default="exact_source",
         choices=["exact_source", "fix_anomalies_only", "azhar_exam_clean", "circled_mcq_academic", "strip_all"],
         help="قالب محرك الترقيم الذكي عند تصدير Word (.docx)",
+    )
+    parser.add_argument(
+        "--diagrams",
+        default="auto",
+        choices=["auto", "svg", "crop", "off"],
+        help="وضع استخراج الرسومات والأشكال الهندسية (auto / svg / crop / off)",
     )
     parser.add_argument("--no-docx", action="store_true", help="حفظ Markdown فقط دون تصدير .docx من الخادم")
     return parser.parse_args()
@@ -240,7 +296,7 @@ def export_docx_via_server(markdown, title, server_url, team_code, font_profile,
         return resp.read()
 
 
-def convert_file(book, server_url, api_key, team_code=""):
+def convert_file(book, server_url, api_key, team_code="", diagram_mode="auto"):
     ext = book["ext"]
     if ext in (".md", ".txt"):
         with open(book["path"], "r", encoding="utf-8") as f:
@@ -260,15 +316,16 @@ def convert_file(book, server_url, api_key, team_code=""):
         if direct_md:
             return direct_md, "remote_digital_pdf"
 
+    global _SERVER_AUTH_REDIRECTED
     max_attempts = 4
     for attempt in range(1, max_attempts + 1):
-        # 2. Try server URL
-        if server_url:
+        # 2. Try server URL (clean raw base64 matching MCP & Node CLI)
+        if server_url and not _SERVER_AUTH_REDIRECTED:
             payload = json.dumps(
                 {
-                    "pdfBase64": f"data:{mime_type};base64,{b64_str}",
+                    "pdfBase64": b64_str,
                     "filename": book["name"],
-                    "options": {"direction": "rtl", "preserveHandwriting": True},
+                    "options": {"direction": "rtl", "preserveHandwriting": True, "diagramMode": diagram_mode},
                 }
             ).encode("utf-8")
             headers = get_team_auth_headers(server_url, team_code)
@@ -278,12 +335,24 @@ def convert_file(book, server_url, api_key, team_code=""):
                 headers=headers,
             )
             try:
-                with urllib.request.urlopen(req, timeout=180) as response:
+                with _NO_REDIRECT_OPENER.open(req, timeout=180) as response:
+                    ctype = (response.headers.get("Content-Type") or "").lower()
+                    if "text/html" in ctype:
+                        _SERVER_AUTH_REDIRECTED = True
+                        raise urllib.error.HTTPError(req.full_url, 302, "HTML login wall instead of JSON", response.headers, None)
                     res_data = json.loads(response.read().decode("utf-8"))
                     if res_data.get("success") and res_data.get("data", {}).get("markdown"):
                         return res_data["data"]["markdown"], "remote_server"
             except urllib.error.HTTPError as he:
-                if he.code == 429:
+                if 300 <= he.code < 400:
+                    _SERVER_AUTH_REDIRECTED = True
+                    if not api_key:
+                        raise RuntimeError(
+                            f"السيرفر ({server_url}) أعاد HTTP {he.code} (صفحة دخول HTML بدلاً من JSON) ومفتاح GEMINI_API_KEY غير مضبوط. "
+                            f"مرّر --api-key أو ضع GEMINI_API_KEY في ملف .env بجوار السكربت."
+                        )
+                    print(f"      [HTTP {he.code}] إعادة توجيه مصادقة من السيرفر؛ الانتقال المباشر إلى Gemini API...")
+                elif he.code == 429:
                     wait_sec = 15
                     try:
                         err_body = json.loads(he.read().decode("utf-8"))
@@ -293,7 +362,11 @@ def convert_file(book, server_url, api_key, team_code=""):
                     print(f"      [429] انتظار ({wait_sec} ث)...")
                     time.sleep(wait_sec)
                     continue
-                if attempt == max_attempts and not api_key:
+                elif 400 <= he.code < 500 and he.code not in (408, 425, 429):
+                    if not api_key:
+                        raise RuntimeError(f"Permanent server HTTP {he.code} error")
+                    print(f"      [HTTP {he.code}] خطأ دائم من الخادم؛ الانتقال للاحتياطي المباشر...")
+                elif attempt == max_attempts and not api_key:
                     raise RuntimeError(f"Server conversion failed (HTTP {he.code})")
             except Exception as e:
                 if attempt == max_attempts and not api_key:
@@ -307,6 +380,10 @@ def convert_file(book, server_url, api_key, team_code=""):
             except Exception as e:
                 if attempt == max_attempts:
                     raise RuntimeError(f"Direct Gemini API failed: {str(e)}")
+        elif _SERVER_AUTH_REDIRECTED:
+            raise RuntimeError(
+                f"السيرفر ({server_url}) محمي بصفحة دخول HTML ومفتاح GEMINI_API_KEY غير مضبوط."
+            )
 
         wait_sec = min(25, attempt * 4)
         print(f"      تعثر مؤقت. انتظار ({wait_sec} ث) لإعادة المحاولة [{attempt}/{max_attempts}]...")
@@ -325,6 +402,7 @@ def main():
     print(f"مجلد المخرجات:  {args.output}")
     print(f"نسق الخطوط:     {args.font_profile}")
     print(f"نظام الترقيم:   {args.numbering_preset}")
+    print(f"وضع الرسومات:   {args.diagrams}")
     print(f"حجم حزم ZIP:    كل {args.bundle_size} كتاباً")
     print(f"المحرك الخادم:  {args.server}\n")
 
@@ -360,17 +438,30 @@ def main():
 
     current_batch = []
 
+    def save_resume_atomic():
+        tmp_path = f"{resume_file}.{os.getpid()}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as rf:
+            json.dump({"completed": list(completed), "failed": failed, "bundleIndex": bundle_index, "version": RUNNER_VERSION}, rf, indent=2)
+        os.replace(tmp_path, resume_file)
+
     for idx, book in enumerate(remaining, 1):
-        print(f"[{len(completed) + 1}/{len(books)}] جاري تحويل: {book['name']} ({book['size_mb']} MB)...")
+        rel_dir = os.path.relpath(os.path.dirname(os.path.abspath(book["path"])), os.path.abspath(args.input))
+        if rel_dir in (".", "") or rel_dir.startswith(".."):
+            rel_dir = ""
+        target_dir = os.path.join(args.output, rel_dir) if rel_dir else args.output
+        os.makedirs(target_dir, exist_ok=True)
+        display_rel = os.path.join(rel_dir, book["name"]) if rel_dir else book["name"]
+        print(f"[{len(completed) + 1}/{len(books)}] جاري تحويل: {display_rel} ({book['size_mb']} MB)...")
         try:
-            markdown, method = convert_file(book, args.server, args.api_key, args.team_code)
+            markdown, method = convert_file(book, args.server, args.api_key, args.team_code, args.diagrams)
             base_name = os.path.splitext(book["name"])[0]
 
-            md_path = os.path.join(args.output, f"{base_name}.md")
+            md_path = os.path.join(target_dir, f"{base_name}.md")
             with open(md_path, "w", encoding="utf-8") as mf:
                 mf.write(markdown)
 
-            saved_files = [md_path]
+            md_arc = os.path.join("نصوص_markdown", rel_dir, f"{base_name}.md").replace("\\", "/") if rel_dir else f"نصوص_markdown/{base_name}.md"
+            saved_files = [(md_path, md_arc)]
             if not args.no_docx and args.server:
                 try:
                     docx_bytes = export_docx_via_server(
@@ -381,21 +472,20 @@ def main():
                         args.font_profile,
                         args.numbering_preset,
                     )
-                    docx_path = os.path.join(args.output, f"{base_name}.docx")
+                    docx_path = os.path.join(target_dir, f"{base_name}.docx")
                     with open(docx_path, "wb") as df:
                         df.write(docx_bytes)
-                    saved_files.append(docx_path)
-                    print(f"   تم حفظ: {base_name}.docx و {base_name}.md ({method})\n")
+                    docx_arc = os.path.join(rel_dir, f"{base_name}.docx").replace("\\", "/") if rel_dir else f"{base_name}.docx"
+                    saved_files.append((docx_path, docx_arc))
+                    print(f"   تم حفظ: {docx_arc} و {md_arc} ({method})\n")
                 except Exception as docx_err:
-                    print(f"   تم حفظ {base_name}.md ({method}) - تعذر تصدير .docx: {docx_err}\n")
+                    print(f"   تم حفظ {md_arc} ({method}) - تعذر تصدير .docx: {docx_err}\n")
             else:
-                print(f"   تم استخراج وحفظ: {base_name}.md ({method})\n")
+                print(f"   تم استخراج وحفظ: {md_arc} ({method})\n")
 
             completed.add(book["path"])
             current_batch.extend(saved_files)
-
-            with open(resume_file, "w", encoding="utf-8") as rf:
-                json.dump({"completed": list(completed), "failed": failed, "bundleIndex": bundle_index}, rf, indent=2)
+            save_resume_atomic()
 
             if method not in ("local_markdown", "remote_digital_pdf"):
                 time.sleep(3.6)
@@ -406,22 +496,19 @@ def main():
                 print(f"جاري إنشاء الحزمة المضغوطة: {zip_name}...")
 
                 with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                    for f_path in current_batch:
+                    for f_path, arc_name in current_batch:
                         if os.path.exists(f_path):
-                            zf.write(f_path, arcname=os.path.basename(f_path))
+                            zf.write(f_path, arcname=arc_name)
 
                 print(f"تم إنشاء الحزمة بنجاح: {zip_name}\n")
                 current_batch = []
                 bundle_index += 1
-
-                with open(resume_file, "w", encoding="utf-8") as rf:
-                    json.dump({"completed": list(completed), "failed": failed, "bundleIndex": bundle_index}, rf, indent=2)
+                save_resume_atomic()
 
         except Exception as e:
-            print(f"تعثر تحويل {book['name']}: {str(e)}\n")
-            failed.append({"file": book["path"], "error": str(e), "timestamp": datetime.now().isoformat()})
-            with open(resume_file, "w", encoding="utf-8") as rf:
-                json.dump({"completed": list(completed), "failed": failed, "bundleIndex": bundle_index}, rf, indent=2)
+            print(f"تعثر تحويل {display_rel}: {str(e)}\n")
+            failed.append({"file": book["path"], "relativePath": display_rel, "error": str(e), "timestamp": datetime.now().isoformat()})
+            save_resume_atomic()
 
     print(f"\nاكتملت كافة العمليات وحفظت النتائج في: {args.output}")
 

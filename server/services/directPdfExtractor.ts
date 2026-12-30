@@ -2,7 +2,7 @@ import { PDFParse } from "pdf-parse";
 import { toStandardArabic } from "../../shared/arabicText.js";
 import {
   polishBilingualBoundariesCore,
-  explodeMultipleChoicesCore,
+  normalizeMcqStructureCore,
   normalizeExamPoetryAndAyahFormattingCore,
   normalizeBracketsAndPunctuationCore,
 } from "../../shared/arabicPipelineCore.js";
@@ -36,7 +36,7 @@ export interface DirectPdfExtractionResult {
 function normalizeDirectMarkdown(rawMd: string): string {
   return normalizeBracketsAndPunctuationCore(
     normalizeExamPoetryAndAyahFormattingCore(
-      explodeMultipleChoicesCore(
+      normalizeMcqStructureCore(
         polishBilingualBoundariesCore(
           toStandardArabic(normalizeCombiningUnderlines(rawMd))
         )

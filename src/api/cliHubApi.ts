@@ -1,6 +1,6 @@
 import { apiFetch } from '../utils/apiClient';
 
-export type CliToolCategory = 'conversion' | 'numbering' | 'compiler' | 'jobs';
+export type CliToolCategory = 'conversion' | 'styling' | 'numbering' | 'compiler' | 'jobs';
 
 export interface CliToolDescriptor {
   name: string;
@@ -15,9 +15,17 @@ export interface CliToolsInfoResponse {
   mcpProtocolVersion: string;
   offlineCapable: boolean;
   numberingEngineReady?: boolean;
+  stylingEngineReady?: boolean;
+  idmlExportReady?: boolean;
+  idmlInspectorReady?: boolean;
+  batchIdmlExportReady?: boolean;
+  autoFixReady?: boolean;
+  prePublishAuditReady?: boolean;
   semanticSearchReady?: boolean;
   smartCorrectionReady?: boolean;
+  diagramEngineReady?: boolean;
   sharedModulesBundled?: string[];
+  libModulesBundled?: string[];
   tools: CliToolDescriptor[];
 }
 

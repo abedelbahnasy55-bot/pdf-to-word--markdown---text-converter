@@ -10,11 +10,23 @@ import {
   toStandardArabicCore,
   isRightToLeftTextCore,
   containsArabicCore as containsArabic,
-  explodeMultipleChoicesCore,
+  normalizeMcqStructureCore,
   normalizeExamPoetryAndAyahFormattingCore,
   parseArabicPoetryLineCore,
   stripMarkdownNumberingCore,
+  isLikelyMarkdownTableRowCore,
 } from './arabicPipelineCore.js';
+import {
+  sanitizeDiagramSvg,
+  validateSafeRasterImageDataUri,
+  base64ToUint8Array,
+  utf8StringToUint8Array,
+  parseRasterImageDimensions,
+  fitDiagramDimensionsForDocx,
+  MINIMAL_TRANSPARENT_PNG_BYTES,
+  protectDiagramBlocks,
+  restoreDiagramBlocks,
+} from './diagramCore.js';
 
 export const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -576,14 +588,29 @@ export function resolveParagraphDirection(lineText, documentIsRtl) {
   return latinCount < 2;
 }
 
+const SUB_DIGITS = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉' };
+const SUP_DIGITS = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+
 function cleanMathForDocx(rawMath) {
   return rawMath
-    .replace(/\\vec\{(\\text\{([^}]+)\}|([^}]+))\}/g, '$2$3 ⃗')
+    .replace(/\\overrightarrow\{(?:\\text\{([^}]+)\}|([^}]+))\}/g, '$1$2⃗')
+    .replace(/\\vec\{(?:\\text\{([^}]+)\}|([^}]+))\}/g, '$1$2⃗')
+    .replace(/\\overline\{(?:\\text\{([^}]+)\}|([^}]+))\}/g, '$1$2‾')
+    .replace(/\\widehat\{(?:\\text\{([^}]+)\}|([^}]+))\}/g, '∠$1$2')
     .replace(/\\text\{([^}]+)\}/g, '$1')
     .replace(/\\mathrm\{([^}]+)\}/g, '$1')
     .replace(/\\mathbf\{([^}]+)\}/g, '$1')
     .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 ÷ $2)')
     .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+    .replace(/\^\{?\\circ\}?/g, '°')
+    .replace(/\\circ/g, '°')
+    .replace(/\\perp/g, '⊥')
+    .replace(/\\angle/g, '∠')
+    .replace(/\\triangle/g, '△')
+    .replace(/\\cdot/g, '·')
+    .replace(/\\equiv/g, '≡')
+    .replace(/\\Rightarrow/g, '⇒')
+    .replace(/\\Leftrightarrow/g, '⇔')
     .replace(/\\langle/g, '⟨')
     .replace(/\\rangle/g, '⟩')
     .replace(/\\times/g, '×')
@@ -617,6 +644,18 @@ function cleanMathForDocx(rawMath) {
     .replace(/\\,/g, ' ')
     .replace(/\\quad/g, '  ')
     .replace(/\\qquad/g, '   ')
+    .replace(/_\{?([0-9]+)\}?/g, (_m, digits) =>
+      digits
+        .split('')
+        .map((d) => SUB_DIGITS[d] || d)
+        .join('')
+    )
+    .replace(/\^\{?([0-9]+)\}?/g, (_m, digits) =>
+      digits
+        .split('')
+        .map((d) => SUP_DIGITS[d] || d)
+        .join('')
+    )
     .replace(/\\[a-zA-Z]+/g, '')
     .trim();
 }
@@ -662,11 +701,13 @@ function convertHtmlTablesToMarkdown(text) {
 
 function prepareMarkdownForDocx(raw) {
   if (!raw) return '';
-  let text = toStandardArabicCore(sanitizeXmlString(raw));
+  // Protect sanitized diagram-svg fences & embedded raster data URIs before any text cleanup
+  const { masked: diagMasked, vault: diagVault } = protectDiagramBlocks(raw);
+  let text = toStandardArabicCore(sanitizeXmlString(diagMasked));
   text = convertHtmlTablesToMarkdown(text);
 
   // Protect <br> tags inside Markdown table rows so cells stay on the same row and render as multi-line paragraphs
-  text = text.replace(/^(\s*\|[^\n]*\|.*)$/gm, (rowLine) =>
+  text = text.replace(/^([^\n]*\|[^\n]*\|[^\n]*)$/gm, (rowLine) =>
     rowLine.replace(/<br\s*\/?>|<\/br>/gi, '__DOCX_CELL_BR__')
   );
 
@@ -677,16 +718,20 @@ function prepareMarkdownForDocx(raw) {
       .replace(/<\/br>/gi, '\n')
       .replace(/&nbsp;/gi, ' ')
       .replace(/<\/?(span|div|p|strong|em|b|i)(?=[\s/>])[^>]*>/gi, '')
-      .replace(/\\text\{([^}]+)\}/g, '$1')
-      .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
+      // Strip only unembedded external image links; real embedded data:image figures are protected in diagVault
+      .replace(/!\[[^\]]*\]\((?!data:image\/)[^)]+\)/gi, '')
       .replace(/^\s*\|\s*[-:]+\s*\|\s*$/gm, '')
       .replace(/^([\d\u0660-\u0669]{1,3}\))(?=[\u0621-\u064A\u0671])/gm, '$1 ')
       .replace(/\u200B/g, '')
   );
 
-  return normalizeExamPoetryAndAyahFormattingCore(
-    explodeMultipleChoicesCore(normalizeExamPoetryAndAyahFormattingCore(cleaned))
-  );
+  const normalized = normalizeExamPoetryAndAyahFormattingCore(
+    normalizeMcqStructureCore(normalizeExamPoetryAndAyahFormattingCore(cleaned))
+  )
+    .replace(/(?:---PAGE_BREAK---\s*){2,}/g, '---PAGE_BREAK---\n\n')
+    .replace(/^(?:\s*---PAGE_BREAK---\s*)+/, '')
+    .replace(/(?:\s*---PAGE_BREAK---\s*)+$/, '');
+  return restoreDiagramBlocks(normalized, diagVault);
 }
 
 /**
@@ -694,12 +739,13 @@ function prepareMarkdownForDocx(raw) {
  * Works identically in Node.js (MCP/CLI) and Browser bundles (via docxExporter.ts).
  */
 export async function buildDocxBinary(options, deps) {
-  const { docx, JSZip } = deps;
+  const { docx, JSZip, svgToPng } = deps;
   const {
     Document,
     Packer,
     Paragraph,
     TextRun,
+    ImageRun,
     HeadingLevel,
     AlignmentType,
     Table,
@@ -852,32 +898,40 @@ export async function buildDocxBinary(options, deps) {
       } else if (part.startsWith('$$') && part.endsWith('$$') && part.length >= 4) {
         flushPlain();
         const cleanMath = cleanMathForDocx(part.slice(2, -2));
-        runs.push(
-          new TextRun(
-            createDualScriptRunOptions(` ${cleanMath} `, typoConfig, false, 'math', {
-              ...baseExtra,
-              bold: true,
-              color: palette.mathText,
-            })
-          )
-        );
+        if (containsArabic(cleanMath)) {
+          pushSegmented(` ${cleanMath} `, 'body', { bold: true, color: palette.mathText });
+        } else {
+          runs.push(
+            new TextRun(
+              createDualScriptRunOptions(` ${cleanMath} `, typoConfig, false, 'math', {
+                ...baseExtra,
+                bold: true,
+                color: palette.mathText,
+              })
+            )
+          );
+        }
       } else if (part.startsWith('$') && part.endsWith('$') && part.length >= 2) {
         const innerMath = part.slice(1, -1).trim();
         const isRealMath =
-          /[\^_\\]|[\+\*\/\=<>±×÷≤≥≠≈∑∫√]|\\(?:frac|sqrt|times|pm|approx|le|ge|neq|sum|int|sin|cos|tan|pi|alpha|beta|theta|gamma|delta|sigma|infty|parallel)/.test(
+          /[\^_\\]|[\+\*\/\=<>±×÷≤≥≠≈∑∫√°⊥∠△]|\\(?:frac|sqrt|times|pm|approx|le|ge|neq|sum|int|sin|cos|tan|pi|alpha|beta|theta|gamma|delta|sigma|infty|parallel|vec|overrightarrow|perp|angle|circ)/.test(
             innerMath
           );
         if (isRealMath) {
           flushPlain();
           const cleanMath = cleanMathForDocx(innerMath);
-          runs.push(
-            new TextRun(
-              createDualScriptRunOptions(` ${cleanMath} `, typoConfig, false, 'math', {
-                ...baseExtra,
-                color: palette.mathText,
-              })
-            )
-          );
+          if (containsArabic(cleanMath)) {
+            pushSegmented(` ${cleanMath} `, 'body', { color: palette.mathText });
+          } else {
+            runs.push(
+              new TextRun(
+                createDualScriptRunOptions(` ${cleanMath} `, typoConfig, false, 'math', {
+                  ...baseExtra,
+                  color: palette.mathText,
+                })
+              )
+            );
+          }
         } else {
           // Fake math wrapper (e.g. $٣٤٪$, $أ$) -> render cleanly as normal bilingual prose
           pendingPlain += innerMath;
@@ -1269,28 +1323,194 @@ export async function buildDocxBinary(options, deps) {
   };
 
   let inCodeBlock = false;
+  let codeBlockLang = '';
   let codeBlockLines = [];
 
-  const flushCodeBlock = () => {
-    if (codeBlockLines.length > 0) {
+  const pushDiagramCaptionParagraph = (captionText) => {
+    const cleanCaption = sanitizeXmlString(captionText || '').trim();
+    if (!cleanCaption) return;
+    const capRtl = resolveParagraphDirection(cleanCaption, isRtl);
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        bidirectional: capRtl,
+        keepLines: true,
+        spacing: { before: 30, after: 120, line: Math.max(240, typoConfig.lineSpacing - 40) },
+        children: parseInlineRuns(
+          cleanCaption,
+          'footnote',
+          footnoteIdMap,
+          { italics: true, color: '475569' },
+          capRtl
+        ),
+      })
+    );
+  };
+
+  const pushSvgDiagramBlock = async (svgSource) => {
+    const sanitized = sanitizeDiagramSvg(svgSource);
+    if (!sanitized.valid) return;
+
+    const dims = fitDiagramDimensionsForDocx(sanitized.width, sanitized.height, 480, 400);
+    const caption = sanitized.caption || '';
+
+    if (ImageRun) {
+      let pngFallback = null;
+      if (typeof svgToPng === 'function') {
+        try {
+          pngFallback = await svgToPng(sanitized.svg, dims.width, dims.height);
+        } catch {
+          pngFallback = null;
+        }
+      }
+      const fallbackBytes =
+        pngFallback && pngFallback.length > 100 ? pngFallback : MINIMAL_TRANSPARENT_PNG_BYTES;
+
+      try {
+        const imgRun = new ImageRun({
+          type: 'svg',
+          data: utf8StringToUint8Array(sanitized.svg),
+          fallback: {
+            type: 'png',
+            data: fallbackBytes,
+          },
+          transformation: {
+            width: dims.width,
+            height: dims.height,
+          },
+          altText: {
+            title: sanitizeXmlString(caption || 'رسم توضيحي'),
+            description: sanitizeXmlString(caption || 'رسم هندسي توضيحي'),
+            name: 'diagram',
+          },
+        });
+
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            bidirectional: false,
+            keepNext: Boolean(caption),
+            keepLines: true,
+            spacing: { before: 100, after: caption ? 35 : 120 },
+            children: [imgRun],
+          })
+        );
+        if (caption) pushDiagramCaptionParagraph(caption);
+        lastElementType = 'content';
+        return;
+      } catch {
+        // Fallback cleanly to PNG-only run if SVG media run fails in a partial docx mock
+        if (pngFallback && pngFallback.length > 100) {
+          children.push(
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              bidirectional: false,
+              keepNext: Boolean(caption),
+              keepLines: true,
+              spacing: { before: 100, after: caption ? 35 : 120 },
+              children: [
+                new ImageRun({
+                  type: 'png',
+                  data: pngFallback,
+                  transformation: { width: dims.width, height: dims.height },
+                }),
+              ],
+            })
+          );
+          if (caption) pushDiagramCaptionParagraph(caption);
+          lastElementType = 'content';
+          return;
+        }
+      }
+    }
+
+    if (caption) {
+      pushDiagramCaptionParagraph(`[رسم توضيحي: ${caption}]`);
+      lastElementType = 'content';
+    }
+  };
+
+  const pushRasterDiagramBlock = (altText, dataUri) => {
+    const check = validateSafeRasterImageDataUri(dataUri);
+    if (!check.valid || !check.base64) return false;
+    const caption = sanitizeXmlString(altText || '').trim();
+    if (!ImageRun) {
+      if (caption) pushDiagramCaptionParagraph(`[شكل: ${caption}]`);
+      return true;
+    }
+
+    try {
+      const bytes = base64ToUint8Array(check.base64);
+      const parsedDims = parseRasterImageDimensions(bytes);
+      const dims = fitDiagramDimensionsForDocx(
+        parsedDims?.width || 440,
+        parsedDims?.height || 260,
+        480,
+        420
+      );
+
       children.push(
         new Paragraph({
-          alignment: AlignmentType.LEFT,
+          alignment: AlignmentType.CENTER,
           bidirectional: false,
-          shading: { fill: palette.codeBg, type: ShadingType.CLEAR },
-          spacing: { before: 80, after: 100, line: 260 },
+          keepNext: Boolean(caption),
+          keepLines: true,
+          spacing: { before: 100, after: caption ? 35 : 120 },
           children: [
-            new TextRun(
-              createDualScriptRunOptions(codeBlockLines.join('\n'), typoConfig, false, 'code', {
-                color: palette.bodyText,
-              })
-            ),
+            new ImageRun({
+              type: check.docxType === 'jpg' ? 'jpg' : 'png',
+              data: bytes,
+              transformation: {
+                width: dims.width,
+                height: dims.height,
+              },
+              altText: {
+                title: caption || 'شكل توضيحي',
+                description: caption || 'شكل مستخرج من المستند الأصلي',
+                name: 'figure',
+              },
+            }),
           ],
         })
       );
-      codeBlockLines = [];
+      if (caption) pushDiagramCaptionParagraph(caption);
       lastElementType = 'content';
+      return true;
+    } catch {
+      return false;
     }
+  };
+
+  const flushCodeBlock = async () => {
+    if (codeBlockLines.length > 0) {
+      const rawBlock = codeBlockLines.join('\n');
+      const isSvgDiagramFence =
+        codeBlockLang === 'diagram-svg' ||
+        (codeBlockLang === 'svg' && /<svg\b/i.test(rawBlock));
+
+      if (isSvgDiagramFence) {
+        await pushSvgDiagramBlock(rawBlock);
+      } else {
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.LEFT,
+            bidirectional: false,
+            shading: { fill: palette.codeBg, type: ShadingType.CLEAR },
+            spacing: { before: 80, after: 100, line: 260 },
+            children: [
+              new TextRun(
+                createDualScriptRunOptions(rawBlock, typoConfig, false, 'code', {
+                  color: palette.bodyText,
+                })
+              ),
+            ],
+          })
+        );
+        lastElementType = 'content';
+      }
+      codeBlockLines = [];
+    }
+    codeBlockLang = '';
     inCodeBlock = false;
   };
 
@@ -1302,10 +1522,11 @@ export async function buildDocxBinary(options, deps) {
 
     if (line.startsWith('```')) {
       if (inCodeBlock) {
-        flushCodeBlock();
+        await flushCodeBlock();
       } else {
         if (inTable) flushTable();
         flushPoetryBlock();
+        codeBlockLang = line.slice(3).trim().toLowerCase();
         inCodeBlock = true;
       }
       continue;
@@ -1316,9 +1537,19 @@ export async function buildDocxBinary(options, deps) {
       continue;
     }
 
-    const isTableRow =
-      (line.startsWith('|') && (line.endsWith('|') || line.includes('|', 1))) ||
-      ((line.match(/(?<!\\)\|/g) || []).length >= 2 && !line.startsWith('#'));
+    // Standalone embedded raster diagram/figure line: ![caption](data:image/png;base64,...)
+    const rasterImgMatch = line.match(
+      /^!\[([^\]]*)\]\((data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+)\)$/i
+    );
+    if (rasterImgMatch) {
+      if (inTable) flushTable();
+      flushPoetryBlock();
+      pushRasterDiagramBlock(rasterImgMatch[1], rasterImgMatch[2]);
+      continue;
+    }
+
+    const nextTrimmedLine = i + 1 < lines.length ? lines[i + 1].trim() : '';
+    const isTableRow = isLikelyMarkdownTableRowCore(line, nextTrimmedLine, inTable);
 
     if (isTableRow) {
       flushPoetryBlock();
@@ -1339,15 +1570,19 @@ export async function buildDocxBinary(options, deps) {
     }
 
     if (line === '---PAGE_BREAK---' || /^(?:---PAGE[\s_]?BREAK---|<!--\s*page_?break\s*-->)$/i.test(line)) {
-      children.push(new Paragraph({ bidirectional: isRtl, children: [new PageBreak()] }));
-      lastElementType = 'pageBreak';
+      if (lastElementType !== 'start' && lastElementType !== 'pageBreak') {
+        children.push(new Paragraph({ bidirectional: isRtl, children: [new PageBreak()] }));
+        lastElementType = 'pageBreak';
+      }
       continue;
     }
 
     if (/---PAGE[\s_]?BREAK---/i.test(line)) {
       const cleanedInlineBreak = line.replace(/---PAGE[\s_]?BREAK---/gi, '').trim();
-      children.push(new Paragraph({ bidirectional: isRtl, children: [new PageBreak()] }));
-      lastElementType = 'pageBreak';
+      if (lastElementType !== 'start' && lastElementType !== 'pageBreak') {
+        children.push(new Paragraph({ bidirectional: isRtl, children: [new PageBreak()] }));
+        lastElementType = 'pageBreak';
+      }
       if (!cleanedInlineBreak) continue;
       children.push(
         new Paragraph({
@@ -1663,7 +1898,7 @@ export async function buildDocxBinary(options, deps) {
 
   flushPoetryBlock();
   if (inTable) flushTable();
-  if (inCodeBlock) flushCodeBlock();
+  if (inCodeBlock) await flushCodeBlock();
 
   const defaultAlignment = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
 

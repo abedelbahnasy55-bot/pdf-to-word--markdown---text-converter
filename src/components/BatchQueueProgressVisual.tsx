@@ -62,21 +62,21 @@ const ChartTooltip: React.FC<CustomChartTooltipProps> = ({ active, payload }) =>
   return (
     <div
       dir="rtl"
-      className="rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white/95 dark:bg-[#141720]/95 px-3 py-2 shadow-md text-right text-xs"
+      className="rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white/95 dark:bg-[#141720]/95 px-3 py-2 shadow-md text-right text-xs"
     >
-      <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100">
+      <div className="flex items-center gap-2 font-bold text-[#171614] dark:text-[#F2EFE9]">
         <span
           className="inline-block w-2.5 h-2.5 rounded-xs shrink-0"
           style={{ backgroundColor: datum.color }}
         />
         <span>{datum.label}</span>
       </div>
-      <div className="mt-1 space-y-0.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+      <div className="mt-1 space-y-0.5 text-[11px] text-[#5E584F] dark:text-[#C5BEB3] tabular-nums">
         <div>
-          العدد: <strong className="text-slate-900 dark:text-slate-100">{datum.count}</strong> ملف ({datum.percentage}%)
+          العدد: <strong className="text-[#171614] dark:text-[#F2EFE9]">{datum.count}</strong> ملف ({datum.percentage}%)
         </div>
         <div>
-          الحجم: <strong className="text-slate-900 dark:text-slate-100">{formatBytes(datum.bytes)}</strong>
+          الحجم: <strong className="text-[#171614] dark:text-[#F2EFE9]">{formatBytes(datum.bytes)}</strong>
         </div>
       </div>
     </div>
@@ -107,25 +107,25 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
     barViewMode === 'comparison' ? metrics.comparisonBars : metrics.breakdownBars;
 
   const axisTickColor = isDark ? '#94a3b8' : '#475569';
-  const ringTrackColor = isDark ? '#1e2433' : '#e2e8f0';
+  const ringTrackColor = isDark ? '#2A2825' : '#e2e8f0';
 
   const statusTone =
     metrics.remainingFiles === 0 || isBatchFinished
-      ? 'text-emerald-700 dark:text-emerald-400'
+      ? 'text-[#1B4D3E] dark:text-[#56A88B]'
       : isBatchRunning
-        ? 'text-blue-700 dark:text-blue-400'
-        : 'text-slate-800 dark:text-slate-200';
+        ? 'text-[#1B4D3E] dark:text-[#56A88B]'
+        : 'text-[#2E2B27] dark:text-[#E5E0D8]';
 
   return (
     <section
       aria-label="التقدم البصري لطابور التحويل وتقدير وقت الانتهاء"
-      className="rounded-xl bg-[#FBFBF9] dark:bg-[#0E1118] border border-slate-200 dark:border-[#232938] p-4 sm:p-5 space-y-4 animate-fadeIn"
+      className="rounded-xl bg-[#F6F4EF] dark:bg-[#141311] border border-[#E5E0D8] dark:border-[#2A2825] p-4 sm:p-5 space-y-4 animate-fadeIn"
     >
       {/* Header row with compact mode toggle */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200/80 dark:border-[#232938]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-[#E5E0D8]/80 dark:border-[#2A2825]">
         <div className="flex items-center gap-2">
-          <PieChartIcon className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
-          <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100">
+          <PieChartIcon className="w-4 h-4 text-[#5E584F] dark:text-[#968F83] shrink-0" />
+          <h4 className="text-xs sm:text-sm font-extrabold text-[#171614] dark:text-[#F2EFE9]">
             مؤشر التقدم البصري وتقدير وقت الانتهاء
           </h4>
         </div>
@@ -133,15 +133,15 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
         <div
           role="group"
           aria-label="عرض الرسم البياني الشريطي"
-          className="inline-flex items-center rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#141720] p-0.5 self-start sm:self-auto"
+          className="inline-flex items-center rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#141720] p-0.5 self-start sm:self-auto"
         >
           <button
             type="button"
             onClick={() => setBarViewMode('comparison')}
             className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
               barViewMode === 'comparison'
-                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                ? 'bg-[#171614] text-white dark:bg-[#EFECE5] dark:text-[#171614]'
+                : 'text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
             }`}
           >
             <BarChart3 className="w-3 h-3" />
@@ -152,8 +152,8 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
             onClick={() => setBarViewMode('breakdown')}
             className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
               barViewMode === 'breakdown'
-                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                ? 'bg-[#171614] text-white dark:bg-[#EFECE5] dark:text-[#171614]'
+                : 'text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
             }`}
           >
             <span>تفصيل الحالات</span>
@@ -219,7 +219,7 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
               <span className={`text-2xl font-black tracking-tight tabular-nums leading-none ${statusTone}`}>
                 {metrics.completionPercent}%
               </span>
-              <span className="mt-1 text-[11px] font-bold text-slate-600 dark:text-slate-400 tabular-nums">
+              <span className="mt-1 text-[11px] font-bold text-[#5E584F] dark:text-[#968F83] tabular-nums">
                 {metrics.doneFiles} / {metrics.totalFiles} ملف
               </span>
             </div>
@@ -228,7 +228,7 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
 
         {/* Column 2: Recharts Converted vs Remaining Bar Chart */}
         <div className="lg:col-span-4 flex flex-col justify-center">
-          <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between mb-1.5 text-[11px] font-bold text-[#7C7569] dark:text-[#968F83]">
             <span>
               {barViewMode === 'comparison'
                 ? 'مقارنة الملفات المحوّلة مقابل المتبقية'
@@ -250,7 +250,7 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
                   allowDecimals={false}
                   domain={[0, Math.max(1, metrics.totalFiles)]}
                   tick={{ fill: axisTickColor, fontSize: 11 }}
-                  axisLine={{ stroke: isDark ? '#232938' : '#e2e8f0' }}
+                  axisLine={{ stroke: isDark ? '#2A2825' : '#e2e8f0' }}
                   tickLine={false}
                 />
                 <YAxis
@@ -289,45 +289,45 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
         </div>
 
         {/* Column 3: Estimated Completion Time & Queue Telemetry */}
-        <div className="lg:col-span-4 lg:border-r lg:border-slate-200/80 lg:dark:border-[#232938] lg:pr-5 space-y-3">
+        <div className="lg:col-span-4 lg:border-r lg:border-[#E5E0D8]/80 lg:dark:border-[#2A2825] lg:pr-5 space-y-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-              <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#7C7569] dark:text-[#968F83]">
+              <Clock className="w-3.5 h-3.5 text-[#1B4D3E] dark:text-[#56A88B] shrink-0" />
               <span>الوقت المتوقع للانتهاء</span>
             </div>
             <div className={`text-base sm:text-lg font-black tabular-nums ${statusTone}`}>
               {metrics.etaSummary.label}
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium tabular-nums">
+            <p className="text-[11px] text-[#7C7569] dark:text-[#968F83] font-medium tabular-nums">
               {metrics.etaSummary.caption}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-2.5 border-t border-slate-200/80 dark:border-[#232938] text-[11px]">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-2.5 border-t border-[#E5E0D8]/80 dark:border-[#2A2825] text-[11px]">
             <div>
-              <span className="block text-slate-500 dark:text-slate-400">الملفات المتبقية</span>
-              <strong className="text-slate-900 dark:text-slate-100 font-extrabold tabular-nums">
+              <span className="block text-[#7C7569] dark:text-[#968F83]">الملفات المتبقية</span>
+              <strong className="text-[#171614] dark:text-[#F2EFE9] font-extrabold tabular-nums">
                 {metrics.remainingFiles} من {metrics.totalFiles}
               </strong>
             </div>
 
             <div>
-              <span className="block text-slate-500 dark:text-slate-400">سرعة المعالجة</span>
-              <strong className="text-slate-900 dark:text-slate-100 font-extrabold tabular-nums">
+              <span className="block text-[#7C7569] dark:text-[#968F83]">سرعة المعالجة</span>
+              <strong className="text-[#171614] dark:text-[#F2EFE9] font-extrabold tabular-nums">
                 {metrics.etaSummary.speedLabel}
               </strong>
             </div>
 
             <div>
-              <span className="block text-slate-500 dark:text-slate-400">الحجم المُنجز / المتبقي</span>
-              <strong className="text-slate-900 dark:text-slate-100 font-extrabold tabular-nums">
+              <span className="block text-[#7C7569] dark:text-[#968F83]">الحجم المُنجز / المتبقي</span>
+              <strong className="text-[#171614] dark:text-[#F2EFE9] font-extrabold tabular-nums">
                 {formatBytes(metrics.processedBytes)} / {formatBytes(metrics.remainingBytes)}
               </strong>
             </div>
 
             <div>
-              <span className="block text-slate-500 dark:text-slate-400">الصفحات المحوّلة</span>
-              <strong className="text-slate-900 dark:text-slate-100 font-extrabold tabular-nums">
+              <span className="block text-[#7C7569] dark:text-[#968F83]">الصفحات المحوّلة</span>
+              <strong className="text-[#171614] dark:text-[#F2EFE9] font-extrabold tabular-nums">
                 {metrics.totalConvertedPages > 0
                   ? `${metrics.totalConvertedPages.toLocaleString('ar-EG')} صفحة`
                   : '—'}
@@ -338,7 +338,7 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
       </div>
 
       {/* Interactive Legend / Quick Status Filter Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200/80 dark:border-[#232938] text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E0D8]/80 dark:border-[#2A2825] text-[11px]">
         <div className="flex flex-wrap items-center gap-2">
           {metrics.breakdownBars.map((item) => {
             const isSelected = batchFilterTab === item.filterTab && item.count > 0;
@@ -349,8 +349,8 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
                 onClick={() => onChangeFilterTab(isSelected ? 'all' : item.filterTab)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border transition-colors cursor-pointer tabular-nums ${
                   isSelected
-                    ? 'border-slate-900 dark:border-slate-200 bg-slate-900/5 dark:bg-slate-100/10 text-slate-900 dark:text-slate-100 font-bold'
-                    : 'border-slate-200 dark:border-[#232938] bg-white dark:bg-[#141720] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 font-semibold'
+                    ? 'border-[#171614] dark:border-[#E5E0D8] bg-[#171614]/5 dark:bg-[#EFECE5]/10 text-[#171614] dark:text-[#F2EFE9] font-bold'
+                    : 'border-[#E5E0D8] dark:border-[#2A2825] bg-white dark:bg-[#141720] text-[#5E584F] dark:text-[#C5BEB3] hover:border-[#DDD7CD] dark:hover:border-[#5E584F] font-semibold'
                 }`}
               >
                 <span
@@ -358,7 +358,7 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
                   style={{ backgroundColor: item.color }}
                 />
                 <span>{item.label}</span>
-                <span className="text-slate-900 dark:text-slate-100 font-extrabold">
+                <span className="text-[#171614] dark:text-[#F2EFE9] font-extrabold">
                   {item.count}
                 </span>
               </button>
@@ -366,7 +366,7 @@ export const BatchQueueProgressVisual: React.FC<BatchQueueProgressVisualProps> =
           })}
         </div>
 
-        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+        <span className="text-[10px] text-[#968F83] dark:text-[#7C7569] font-medium">
           انقر على أي شريحة أو عمود لتصفية قائمة الملفات
         </span>
       </div>

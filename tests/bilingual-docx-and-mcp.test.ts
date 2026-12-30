@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -16,7 +17,20 @@ import {
 import {
   runFullRefinementPipeline,
   polishBilingualBoundariesCore,
+  assessExtractedTextQualityCore,
+  normalizeMcqStructureCore,
+  auditMcqChoicesCore,
+  runPostOcrCleaningGateCore,
+  normalizeMarkdownTablesCore,
 } from '../shared/arabicPipelineCore.js';
+import {
+  createConverterClient,
+  resolvePreservedOutputPaths,
+  classifyHttpStatus,
+  loadLocalEnvConfig,
+  normalizePublicConverterUrl,
+} from '../scripts/lib/converter.js';
+import { configureOpenCode } from '../scripts/setup-opencode.mjs';
 import { generateDocxBlob } from '../src/utils/docxExporter';
 import { markdownToPlainTextClean } from '../src/utils/smartCorrectionRegions';
 
@@ -198,10 +212,22 @@ describe('Unified Bilingual & Arabic QA Refinement Pipeline', () => {
   });
 });
 
-describe('MCP Server v3.1.0 JSON-RPC Protocol, Full Website Parity & Offline Resilience', () => {
-  it('responds to initialize (v3.1.0), tools/list (14 tools), check_pipeline_health, and export_markdown_to_docx cleanly over stdio when server is down', async () => {
+describe('MCP Server v3.3.0 JSON-RPC Protocol, Full Website Parity & Offline Resilience', () => {
+  it('responds to initialize (v3.3.0), tools/list (14 tools), check_pipeline_health, and export_markdown_to_docx (with SVG diagram) cleanly over stdio when server is down', async () => {
     const outDir = makeTempDir();
     const docxOutPath = path.join(outDir, 'bilingual_test.docx');
+
+    const sampleSvgDiagram = [
+      '```diagram-svg',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">',
+      '  <title>الشكل (١): قضيب أ ب</title>',
+      '  <rect width="240" height="120" fill="#FFFFFF"/>',
+      '  <line x1="30" y1="70" x2="210" y2="70" stroke="#0F172A" stroke-width="3"/>',
+      '  <text x="20" y="74" font-size="14" fill="#0F172A">أ</text>',
+      '  <text x="220" y="74" font-size="14" fill="#0F172A">ب</text>',
+      '</svg>',
+      '```',
+    ].join('\n');
 
     const requests = [
       {
@@ -226,7 +252,7 @@ describe('MCP Server v3.1.0 JSON-RPC Protocol, Full Website Parity & Offline Res
           name: 'export_markdown_to_docx',
           arguments: {
             title: 'مستند اختبار MCP الشامل',
-            markdown: '# عنوان رئيسي\n\nيدعم التصدير Offline Mode بالكامل مع كلمات Arabic و English متداخلة و <u>تسطير نحوي</u>.',
+            markdown: `# عنوان رئيسي\n\nيدعم التصدير Offline Mode بالكامل مع كلمات Arabic و English متداخلة و <u>تسطير نحوي</u>.\n\n${sampleSvgDiagram}`,
             output_path: docxOutPath,
             font_profile: 'heritage_azhari',
           },
@@ -272,7 +298,7 @@ describe('MCP Server v3.1.0 JSON-RPC Protocol, Full Website Parity & Offline Res
       .map((l) => JSON.parse(l));
 
     const initResp = responses.find((r) => r.id === 1);
-    expect(initResp?.result?.serverInfo?.version).toBe('3.1.0');
+    expect(initResp?.result?.serverInfo?.version).toBe('3.7.0');
 
     const toolsResp = responses.find((r) => r.id === 2);
     const toolNames = toolsResp?.result?.tools?.map((t: any) => t.name) || [];
@@ -291,20 +317,46 @@ describe('MCP Server v3.1.0 JSON-RPC Protocol, Full Website Parity & Offline Res
       'manage_server_jobs',
       'smart_correct_document',
       'search_and_compile_sources',
+      'inspect_docx_styles',
+      'inspect_template_styles',
+      'apply_docx_styles',
+      'export_indesign_idml',
+      'audit_pre_publish',
+      'autofix_docx_pre_publish',
+      'inspect_indesign_idml',
+      'batch_export_styled_word_and_idml',
+      'run_book_factory',
+      'generate_print_proof',
     ]);
 
     const healthResp = responses.find((r) => r.id === 3);
     const healthData = JSON.parse(healthResp.result.content[0].text);
-    expect(healthData.version).toBe('3.1.0');
-    expect(healthData.totalTools).toBe(14);
+    expect(healthData.version).toBe('3.7.0');
+    expect(healthData.totalTools).toBe(24);
     expect(healthData.remoteServerReachable).toBe(false);
     expect(healthData.offlineCapabilities.localDigitalPdfExtractorReady).toBe(true);
+    expect(healthData.offlineCapabilities.arabicTextLayerQualityGateReady).toBe(true);
+    expect(healthData.offlineCapabilities.postOcrCleaningGateReady).toBe(true);
+    expect(healthData.offlineCapabilities.adaptiveChunkHalvingAndCheckpointsReady).toBe(true);
+    expect(healthData.offlineCapabilities.nonBlockingBatchJobsReady).toBe(true);
+    expect(healthData.offlineCapabilities.subfolderPreservationReady).toBe(true);
     expect(healthData.offlineCapabilities.localDocxUpgradeAndAuditReady).toBe(true);
     expect(healthData.offlineCapabilities.sharedQaPipelineLoaded).toBe(true);
     expect(healthData.offlineCapabilities.numberingEngineReady).toBe(true);
+    expect(healthData.offlineCapabilities.stylingEngineReady).toBe(true);
+    expect(healthData.offlineCapabilities.idmlExportReady).toBe(true);
+    expect(healthData.offlineCapabilities.prePublishAuditReady).toBe(true);
     expect(healthData.offlineCapabilities.smartCorrectionReady).toBe(true);
     expect(healthData.offlineCapabilities.semanticSearchReady).toBe(true);
     expect(healthData.offlineCapabilities.underlinePreservationReady).toBe(true);
+    expect(healthData.offlineCapabilities.diagramEngineReady).toBe(true);
+    expect(healthData.availableDiagramModes).toEqual(['auto', 'svg', 'crop', 'off']);
+    expect(healthData.availableDesignerStyleKits).toEqual([
+      'editorial_book',
+      'azhar_exam_booklet',
+      'heritage_manuscript',
+      'indesign_clean_tagger',
+    ]);
     expect(healthData.availableTypographyProfiles.length).toBe(5);
     expect(healthData.availableTypographyProfiles[0].arabicFont).toBe('Amiri');
     expect(healthData.availableTypographyProfiles[0].englishFont).toBe('Plus Jakarta Sans');
@@ -318,10 +370,14 @@ describe('MCP Server v3.1.0 JSON-RPC Protocol, Full Website Parity & Offline Res
 
     const zip = await JSZip.loadAsync(fs.readFileSync(docxOutPath));
     const docXml = await zip.file('word/document.xml')!.async('string');
+    const mediaFiles = Object.keys(zip.files).filter((f) => f.startsWith('word/media/'));
     expect(docXml).toContain('Traditional Arabic');
     expect(docXml).toContain('Calibri');
     expect(docXml).toContain('Offline Mode');
     expect(docXml).toContain('<w:u ');
+    expect(docXml).toContain('svgBlip');
+    expect(mediaFiles.some((f) => f.endsWith('.svg'))).toBe(true);
+    expect(mediaFiles.some((f) => f.endsWith('.png'))).toBe(true);
   });
 
   it('converts a digital PDF offline via Tier-3 pdf-parse fallback when remote server is completely down', async () => {
@@ -784,7 +840,7 @@ describe('MCP Server v3.1.0 JSON-RPC Protocol, Full Website Parity & Offline Res
   });
 });
 
-describe('Website Plain-Text Sanitizer & MCP / CLI v3.1.0 Bundle Integrity', () => {
+describe('Website Plain-Text Sanitizer & MCP / CLI v3.3.0 Bundle Integrity', () => {
   it('strips ---PAGE_BREAK---, <u> tags, and Markdown URLs cleanly in markdownToPlainTextClean', () => {
     const md = '# عنوان\n\nأعرب ما تحته خط: <u>العلم</u> نور.\n\n---PAGE_BREAK---\n\nراجع [الدليل](https://example.com) الآن.';
     const plain = markdownToPlainTextClean(md);
@@ -796,21 +852,329 @@ describe('Website Plain-Text Sanitizer & MCP / CLI v3.1.0 Bundle Integrity', () 
     expect(plain).toContain('راجع الدليل الآن.');
   });
 
-  it('validates syntax of scripts/mcp-server.js, scripts/batch-runner.js, and Python batch_runner.py plus all 6 shared bundle modules', async () => {
+  it('rejects reversed Arabic, disconnected Arabic letters, and PUA-corrupted text layers in assessExtractedTextQualityCore', () => {
+    const reversed =
+      'ةسردملا ةيبرعلا باتكلا ةباتكلا ةءارقلا ةغللا ةيملاسلإا ةيبرعلا ةسردملا باتكلا';
+    const reversedRes = assessExtractedTextQualityCore(reversed);
+    expect(reversedRes.acceptable).toBe(false);
+    expect(reversedRes.reason).toBe('reversed_arabic_text_layer');
+
+    const puaCorrupted =
+      'نص عربي \uE101\uE102\uE103\uE104\uE105\uE106\uE107\uE108\uE109\uE10A مشوه بشدة من طبقة خط غير قياسية.';
+    const puaRes = assessExtractedTextQualityCore(puaCorrupted);
+    expect(puaRes.acceptable).toBe(false);
+    expect(puaRes.reason).toBe('pua_font_corruption');
+
+    const disconnected =
+      'ا ل ك ت ا ب ا ل ع ر ب ي ف ي ا ل ن ح و و ا ل ص ر ف و ا ل ب ل ا غ ة و ا ل أ د ب و ا ل ن ص و ص و ا ل إ م ل ا ء';
+    const discRes = assessExtractedTextQualityCore(disconnected);
+    expect(discRes.acceptable).toBe(false);
+    expect(discRes.reason).toBe('disconnected_arabic_letters');
+
+    const cleanArabic =
+      'الحمد لله رب العالمين، والصلاة والسلام على أشرف المرسلين. هذا كتاب واضح في النحو والصرف والبلاغة العربية.';
+    const cleanRes = assessExtractedTextQualityCore(cleanArabic);
+    expect(cleanRes.acceptable).toBe(true);
+    expect(cleanRes.score).toBe(100);
+  });
+
+  it('applies Post-OCR cleaning gate: strips PUA & BIDI isolates, collapses stacked diacritics, fixes inverted MCQ parens, reorders 2x2 grids, and detects missing/duplicate MCQ choices', () => {
+    const raw = [
+      '---PAGE_BREAK---',
+      '# الباب الأول',
+      '',
+      '---PAGE_BREAK---',
+      '---PAGE_BREAK---',
+      'تخيّر الإجابة \u2066الصحيحة\u2069 من \uE205القوسين: الْعِلْمُُ نُورٌٌ.',
+      ')أ( المبتدأ )ج( الفاعل )ب( الخبر )د( المفعول',
+      '',
+      '---PAGE_BREAK---',
+    ].join('\n');
+
+    const cleaned = runPostOcrCleaningGateCore(raw);
+    expect(cleaned).not.toContain('\u2066');
+    expect(cleaned).not.toContain('\u2069');
+    expect(cleaned).not.toContain('\uE205');
+    expect(cleaned).not.toContain('ُُ');
+    expect(cleaned).not.toMatch(/^---PAGE_BREAK---/);
+    expect(cleaned).not.toMatch(/---PAGE_BREAK---$/);
+    expect(cleaned).not.toContain(')أ(');
+
+    const lines = cleaned.split('\n').map((l) => l.trim());
+    const idxA = lines.findIndex((l) => l.startsWith('(أ)'));
+    const idxB = lines.findIndex((l) => l.startsWith('(ب)'));
+    const idxC = lines.findIndex((l) => l.startsWith('(ج)'));
+    const idxD = lines.findIndex((l) => l.startsWith('(د)'));
+    expect(idxA).toBeGreaterThan(-1);
+    expect(idxB).toBe(idxA + 1);
+    expect(idxC).toBe(idxB + 1);
+    expect(idxD).toBe(idxC + 1);
+
+    const brokenMcq = '(أ) الأول\n(ب) الثاني\n(ب) مكرر\n(د) الرابع';
+    const audit = auditMcqChoicesCore(normalizeMcqStructureCore(brokenMcq));
+    expect(audit.anomaliesCount).toBeGreaterThanOrEqual(2);
+    expect(audit.warnings.some((w) => w.type === 'duplicate_choice')).toBe(true);
+    expect(audit.warnings.some((w) => w.type === 'missing_choice')).toBe(true);
+  });
+
+  it('prevents false-positive Markdown tables on math absolute-value pipes while rendering ###/####/<u>/>/poetry/real tables in DOCX', async () => {
+    const md = [
+      '### المبحث الثالث: القيمة المطلقة',
+      '#### قاعدة مهمة',
+      '> تذكر أن القيمة المطلقة دائماً غير سالبة.',
+      '',
+      'أوجد قيمة |س - 3| + |ص| = 5 عندما س = 1.',
+      '',
+      'أعرب ما تحته خط: إن <u>العلم</u> نور.',
+      '',
+      'قف نبك من ذكرى حبيب ومنزل   ***   بسقط اللوى بين الدخول فحومل',
+      '',
+      '| رقم | الشرح التفصيلي للقاعدة |',
+      '| :---: | :--- |',
+      '| 1 | السطر الأول<br>السطر الثاني |',
+    ].join('\n');
+
+    const normalizedMd = normalizeMarkdownTablesCore(md);
+    expect(normalizedMd).toContain('أوجد قيمة |س - 3| + |ص| = 5 عندما س = 1.');
+    expect(normalizedMd).not.toContain('| أوجد قيمة');
+
+    const binary = await buildDocxBinary(
+      { title: 'اختبار التنسيق الشامل', markdown: md, isRtl: true },
+      { docx, JSZip }
+    );
+    const zip = await JSZip.loadAsync(binary);
+    const docXml = await zip.file('word/document.xml')!.async('string');
+
+    expect(docXml).toContain('Heading3');
+    expect(docXml).toContain('Heading4');
+    expect(docXml).toContain('<w:u ');
+    expect(docXml).toContain('قف نبك من ذكرى حبيب ومنزل');
+    expect(docXml).toContain('بسقط اللوى بين الدخول فحومل');
+    expect(docXml).toContain('السطر الأول');
+    expect(docXml).toContain('السطر الثاني');
+    expect(docXml).toMatch(/<w:sectPr>[\s\S]*?<w:bidi\b[^>]*\/>[\s\S]*?<\/w:sectPr>/);
+    // Only 2 tables should exist: 1 poetry hemistich table + 1 real data table (NOT the math |س - 3| line!)
+    const tableMatches = docXml.match(/<w:tbl>/g) || [];
+    expect(tableMatches.length).toBe(2);
+  });
+
+  it('classifies HTTP status codes properly, adaptively halves failing chunks (6->3->2/1), and resumes from per-chunk atomic checkpoints', async () => {
+    expect(classifyHttpStatus(400)).toBe('permanent');
+    expect(classifyHttpStatus(401)).toBe('permanent');
+    expect(classifyHttpStatus(404)).toBe('permanent');
+    expect(classifyHttpStatus(429)).toBe('rate_limit');
+    expect(classifyHttpStatus(502)).toBe('transient');
+    expect(classifyHttpStatus(503)).toBe('transient');
+    expect(classifyHttpStatus(504)).toBe('transient');
+
+    const workDir = makeTempDir();
+    const outDir = path.join(workDir, 'out');
+    const pdfPath = path.join(workDir, 'six_pages.pdf');
+
+    const pdfDoc = await PDFDocument.create();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    for (let p = 1; p <= 6; p++) {
+      const page = pdfDoc.addPage([595, 842]);
+      page.drawText(`Page ${p} content`, { x: 50, y: 760, size: 12, font });
+    }
+    fs.writeFileSync(pdfPath, await pdfDoc.save());
+
+    const client = createConverterClient({ serverUrl: 'http://127.0.0.1:59999' });
+
+    // 1. Adaptive chunk halving: reject any chunk with > 2 pages, forcing 6 -> 3 -> (2 + 1)
+    const callsRun1: string[] = [];
+    const adaptiveRes = await client.convertPdfWithAdaptiveChunkingAndCheckpoints({
+      filePath: pdfPath,
+      fileName: 'six_pages.pdf',
+      outputDir: outDir,
+      diagramMode: 'off',
+      initialChunkSizeOverride: 6,
+      chunkConverterOverride: async ({ startPage, endPage, pageCount }) => {
+        callsRun1.push(`${startPage}-${endPage}`);
+        if (pageCount > 2) {
+          throw new Error('Simulated timeout on oversized chunk');
+        }
+        return { markdown: `محتوى الصفحات ${startPage} إلى ${endPage}`, method: 'mock_ocr' };
+      },
+    });
+    expect(adaptiveRes.adaptiveSplits).toBeGreaterThanOrEqual(3);
+    expect(adaptiveRes.totalPages).toBe(6);
+    expect(adaptiveRes.markdown).toContain('محتوى الصفحات 1 إلى 2');
+    expect(adaptiveRes.markdown).toContain('محتوى الصفحات 6 إلى 6');
+    expect(callsRun1[0]).toBe('1-6');
+
+    // 2. Per-chunk checkpoint crash & resume: fail on pages 4-6 after pages 1-3 succeed
+    const cpOutDir = path.join(workDir, 'cp_out');
+    await expect(
+      client.convertPdfWithAdaptiveChunkingAndCheckpoints({
+        filePath: pdfPath,
+        fileName: 'six_pages.pdf',
+        outputDir: cpOutDir,
+        diagramMode: 'off',
+        initialChunkSizeOverride: 3,
+        chunkConverterOverride: async ({ startPage, endPage }) => {
+          if (startPage >= 4) throw new Error('Simulated network drop on page 4');
+          return { markdown: `دفعة اولى ${startPage}-${endPage}`, method: 'mock_ocr' };
+        },
+      })
+    ).rejects.toThrow(/page 4/);
+
+    const cpFiles = fs.readdirSync(path.join(cpOutDir, '.checkpoints'));
+    expect(cpFiles.length).toBe(1);
+
+    // Resume: pages 1-3 must NOT be called again!
+    const resumedCalls: string[] = [];
+    const resumedRes = await client.convertPdfWithAdaptiveChunkingAndCheckpoints({
+      filePath: pdfPath,
+      fileName: 'six_pages.pdf',
+      outputDir: cpOutDir,
+      diagramMode: 'off',
+      initialChunkSizeOverride: 3,
+      chunkConverterOverride: async ({ startPage, endPage }) => {
+        resumedCalls.push(`${startPage}-${endPage}`);
+        return { markdown: `دفعة ثانية ${startPage}-${endPage}`, method: 'mock_ocr' };
+      },
+    });
+    expect(resumedRes.resumedChunks).toBe(1);
+    expect(resumedCalls).toEqual(['4-6']);
+    expect(resumedRes.markdown).toContain('دفعة اولى 1-3');
+    expect(resumedRes.markdown).toContain('دفعة ثانية 4-6');
+    expect(fs.readdirSync(path.join(cpOutDir, '.checkpoints')).length).toBe(0);
+  });
+
+  it('preserves nested subfolder paths (علمي/ & أدبي/) without overwriting and executes non-blocking MCP batch_convert_folder + get_batch_status', async () => {
+    const workDir = makeTempDir();
+    const inputDir = path.join(workDir, 'books');
+    const outDir = path.join(workDir, 'output');
+    fs.mkdirSync(path.join(inputDir, 'علمي'), { recursive: true });
+    fs.mkdirSync(path.join(inputDir, 'أدبي'), { recursive: true });
+
+    const sciBook = path.join(inputDir, 'علمي', 'النحو.md');
+    const litBook = path.join(inputDir, 'أدبي', 'النحو.md');
+    fs.writeFileSync(sciBook, '# منهج القسم العلمي\n\nدرس الفاعل والمفعول به للقسم العلمي.', 'utf-8');
+    fs.writeFileSync(litBook, '# منهج القسم الأدبي\n\nدرس المبتدأ والخبر للقسم الأدبي.', 'utf-8');
+
+    const sciPaths = resolvePreservedOutputPaths(inputDir, sciBook, outDir);
+    const litPaths = resolvePreservedOutputPaths(inputDir, litBook, outDir);
+    expect(sciPaths.docxPath).not.toBe(litPaths.docxPath);
+    expect(sciPaths.zipDocxArcPath).toBe('علمي/النحو.docx');
+    expect(litPaths.zipDocxArcPath).toBe('أدبي/النحو.docx');
+
+    // Run non-blocking batch_convert_folder over live MCP stdio and poll get_batch_status
+    const scriptPath = path.resolve(process.cwd(), 'scripts', 'mcp-server.js');
+    const child = execFile(process.execPath, [scriptPath], {
+      env: { ...process.env, CONVERTER_SERVER_URL: 'http://127.0.0.1:59999', GEMINI_API_KEY: '' },
+      timeout: 25000,
+    });
+
+    const received = new Map<number, any>();
+    let buffer = '';
+    child.stdout!.on('data', (chunk) => {
+      buffer += String(chunk);
+      let nl;
+      while ((nl = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        const parsed = JSON.parse(line);
+        if (parsed.id !== undefined) received.set(parsed.id, parsed);
+      }
+    });
+
+    const waitForId = (id: number) =>
+      new Promise<any>((resolve, reject) => {
+        const start = Date.now();
+        const timer = setInterval(() => {
+          if (received.has(id)) {
+            clearInterval(timer);
+            resolve(received.get(id));
+          } else if (Date.now() - start > 15000) {
+            clearInterval(timer);
+            reject(new Error(`Timeout waiting for MCP response id=${id}`));
+          }
+        }, 40);
+      });
+
+    child.stdin!.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'batch_convert_folder',
+          arguments: { input_dir: inputDir, output_dir: outDir, bundle_size: 10 },
+        },
+      }) + '\n'
+    );
+
+    const startResp = await waitForId(1);
+    expect(startResp.result.isError).not.toBe(true);
+    const startData = JSON.parse(startResp.result.content[0].text);
+    expect(startData.jobId).toBeTruthy();
+    expect(startData.background).toBe(true);
+    expect(startData.preserveSubfolders).toBe(true);
+
+    // Poll get_batch_status until completed
+    let pollId = 2;
+    let finalStatus: any = null;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      child.stdin!.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: pollId,
+          method: 'tools/call',
+          params: {
+            name: 'get_batch_status',
+            arguments: { job_id: startData.jobId },
+          },
+        }) + '\n'
+      );
+      const statusResp = await waitForId(pollId++);
+      finalStatus = JSON.parse(statusResp.result.content[0].text);
+      if (finalStatus.status === 'completed' || finalStatus.status === 'failed') break;
+      await new Promise((r) => setTimeout(r, 120));
+    }
+
+    child.stdin!.end();
+    await new Promise<void>((resolve) => child.on('exit', () => resolve()));
+
+    expect(finalStatus?.status).toBe('completed');
+    expect(finalStatus?.completedBooks).toBe(2);
+    expect(fs.existsSync(sciPaths.docxPath)).toBe(true);
+    expect(fs.existsSync(litPaths.docxPath)).toBe(true);
+    expect(fs.readFileSync(sciPaths.mdPath, 'utf-8')).toContain('القسم العلمي');
+    expect(fs.readFileSync(litPaths.mdPath, 'utf-8')).toContain('القسم الأدبي');
+
+    // Verify ZIP archive preserved subfolder paths without collision
+    const zipFiles = fs.readdirSync(outDir).filter((f) => f.endsWith('.zip'));
+    expect(zipFiles.length).toBe(1);
+    const bundleZip = await JSZip.loadAsync(fs.readFileSync(path.join(outDir, zipFiles[0])));
+    expect(bundleZip.file('علمي/النحو.docx')).toBeTruthy();
+    expect(bundleZip.file('أدبي/النحو.docx')).toBeTruthy();
+  });
+
+  it('validates syntax of scripts/mcp-server.js, scripts/batch-runner.js, scripts/lib/*.js, and Python batch_runner.py plus all 7 shared bundle modules', async () => {
     await execFileAsync(process.execPath, ['--check', path.resolve(process.cwd(), 'scripts/mcp-server.js')]);
     await execFileAsync(process.execPath, ['--check', path.resolve(process.cwd(), 'scripts/batch-runner.js')]);
+    await execFileAsync(process.execPath, ['--check', path.resolve(process.cwd(), 'scripts/setup-opencode.mjs')]);
+    await execFileAsync(process.execPath, ['--check', path.resolve(process.cwd(), 'scripts/lib/converter.js')]);
+    await execFileAsync(process.execPath, ['--check', path.resolve(process.cwd(), 'scripts/lib/docx-builder.js')]);
 
-    // Verify all 6 shared modules required for standalone bundle.zip exist on disk
-    const requiredBundleShared = [
+    // Verify all 7 shared modules + 2 unified lib modules + setup-opencode.mjs exist on disk
+    const requiredBundleModules = [
       path.resolve(process.cwd(), 'shared/arabicPipelineCore.js'),
       path.resolve(process.cwd(), 'shared/typographyDocxCore.js'),
       path.resolve(process.cwd(), 'shared/transcriptionPrompt.js'),
+      path.resolve(process.cwd(), 'shared/diagramCore.js'),
       path.resolve(process.cwd(), 'scripts/shared/docxNumberingCore.js'),
       path.resolve(process.cwd(), 'scripts/shared/docxNumberingRulesCore.js'),
       path.resolve(process.cwd(), 'scripts/shared/semanticSearchCore.js'),
+      path.resolve(process.cwd(), 'scripts/lib/converter.js'),
+      path.resolve(process.cwd(), 'scripts/lib/docx-builder.js'),
+      path.resolve(process.cwd(), 'scripts/setup-opencode.mjs'),
     ];
-    for (const filePath of requiredBundleShared) {
-      expect(fs.existsSync(filePath), `Missing bundled shared module: ${filePath}`).toBe(true);
+    for (const filePath of requiredBundleModules) {
+      expect(fs.existsSync(filePath), `Missing bundled module: ${filePath}`).toBe(true);
     }
 
     // Verify Python runner compiles cleanly if python3 is present
@@ -822,6 +1186,152 @@ describe('Website Plain-Text Sanitizer & MCP / CLI v3.1.0 Bundle Integrity', () 
       ]);
     } catch (err: any) {
       if (err?.code !== 'ENOENT') throw err;
+    }
+  });
+
+  it('detects HTTP 302/HTML auth redirects immediately, auto-loads .env & OpenCode auth.json keys, and configures OpenCode safely with .bak backup', async () => {
+    expect(classifyHttpStatus(302)).toBe('auth_redirect');
+    expect(classifyHttpStatus(200, 'text/html; charset=utf-8')).toBe('auth_redirect');
+
+    // Verify .env auto-loader and OpenCode auth.json fallback
+    const envDir = makeTempDir();
+    const fakeHome = makeTempDir();
+    fs.mkdirSync(path.join(fakeHome, '.local', 'share', 'opencode'), { recursive: true });
+    fs.writeFileSync(
+      path.join(fakeHome, '.local', 'share', 'opencode', 'auth.json'),
+      JSON.stringify({ google: { type: 'api', key: 'AIzaSyFakeOpenCodeAuthKey987654321' } }),
+      'utf-8'
+    );
+
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevGoogle = process.env.GOOGLE_API_KEY;
+    const prevGenAi = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    const prevServer = process.env.CONVERTER_SERVER_URL;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    delete process.env.CONVERTER_SERVER_URL;
+    try {
+      // 1) Auto-discovers OpenCode's auth.json Google key even without .env
+      const fromOpenCode = loadLocalEnvConfig({ scriptDir: envDir, homeDir: fakeHome });
+      expect(fromOpenCode.geminiApiKey).toBe('AIzaSyFakeOpenCodeAuthKey987654321');
+      expect(fromOpenCode.geminiApiKeySource).toBe('opencode:auth.json');
+
+      // 2) Local .env next to mcp-server.js takes precedence over OpenCode auth.json
+      fs.writeFileSync(
+        path.join(envDir, '.env'),
+        '# local MCP fallback key\nGEMINI_API_KEY="AIzaSyTestLocalDotEnvKey123"\nCONVERTER_SERVER_URL=http://localhost:3000\n',
+        'utf-8'
+      );
+      const fromDotEnv = loadLocalEnvConfig({ scriptDir: envDir, homeDir: fakeHome });
+      expect(fromDotEnv.geminiApiKey).toBe('AIzaSyTestLocalDotEnvKey123');
+      expect(fromDotEnv.geminiApiKeySource).toBe('dotenv:GEMINI_API_KEY');
+      expect(fromDotEnv.serverUrl).toBe('http://localhost:3000');
+
+      // 3) Private AI Studio preview URLs auto-upgrade to the public zero-key API
+      expect(
+        normalizePublicConverterUrl(
+          'https://ais-dev-wpsct27fdufcpry5x6ikjn-685461883733.europe-west2.run.app'
+        )
+      ).toBe('https://pdf-to-word-markdown-text-converter.ai.studio');
+      expect(
+        normalizePublicConverterUrl(
+          'https://ais-pre-wpsct27fdufcpry5x6ikjn-685461883733.europe-west2.run.app/'
+        )
+      ).toBe('https://pdf-to-word-markdown-text-converter.ai.studio');
+      expect(normalizePublicConverterUrl('http://localhost:3000')).toBe('http://localhost:3000');
+
+      // 4) configureOpenCode creates a .bak backup, upgrades stale ais-dev URL, and works zero-key
+      const ocConfigPath = path.join(fakeHome, '.config', 'opencode', 'opencode.json');
+      fs.mkdirSync(path.dirname(ocConfigPath), { recursive: true });
+      fs.writeFileSync(
+        ocConfigPath,
+        JSON.stringify({ theme: 'dark', mcp: { existing: { type: 'local', command: ['echo'] } } }, null, 2),
+        'utf-8'
+      );
+      const envOutPath = path.join(envDir, '.env.generated');
+      const setupRes = configureOpenCode({
+        configPath: ocConfigPath,
+        mcpServerPath: path.join(envDir, 'mcp-server.js'),
+        serverUrl: 'https://ais-dev-wpsct27fdufcpry5x6ikjn-685461883733.europe-west2.run.app',
+        apiKey: '',
+        envFilePath: envOutPath,
+      });
+      expect(setupRes.skipped).toBe(false);
+      expect(setupRes.backupPath && fs.existsSync(setupRes.backupPath)).toBe(true);
+      const updatedCfg = JSON.parse(fs.readFileSync(ocConfigPath, 'utf-8'));
+      expect(updatedCfg.theme).toBe('dark');
+      expect(updatedCfg.mcp.existing).toBeTruthy();
+      expect(updatedCfg.mcp['books-word-converter'].type).toBe('local');
+      expect(updatedCfg.mcp['books-word-converter'].environment.CONVERTER_SERVER_URL).toBe(
+        'https://pdf-to-word-markdown-text-converter.ai.studio'
+      );
+    } finally {
+      if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+      if (prevGoogle !== undefined) process.env.GOOGLE_API_KEY = prevGoogle;
+      if (prevGenAi !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = prevGenAi;
+      if (prevServer !== undefined) process.env.CONVERTER_SERVER_URL = prevServer;
+    }
+
+    // Spin up a local HTTP server simulating Google AI Studio / Cloud Run 302 -> HTML login redirect
+    const redirectServer = http.createServer((_req, res) => {
+      res.writeHead(302, {
+        Location: 'https://accounts.google.com/ServiceLogin',
+        'Content-Type': 'text/html; charset=utf-8',
+      });
+      res.end('<html><body>Redirecting to login...</body></html>');
+    });
+    await new Promise<void>((resolve) => redirectServer.listen(0, '127.0.0.1', () => resolve()));
+    const addr = redirectServer.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+
+    try {
+      const savedGemini = process.env.GEMINI_API_KEY;
+      const savedGoogle = process.env.GOOGLE_API_KEY;
+      const savedGenAi = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+      delete process.env.GEMINI_API_KEY;
+      delete process.env.GOOGLE_API_KEY;
+      delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+      try {
+        const client = createConverterClient({
+          serverUrl: `http://127.0.0.1:${port}`,
+          geminiApiKey: '',
+        });
+
+        const health = await client.checkServerConnectivity(true);
+        expect(health.ok).toBe(false);
+        expect(health.authRedirect).toBe(true);
+
+        // Blank 1-page PDF simulating a scanned image book with no text layer
+        const blankPdfDoc = await PDFDocument.create();
+        blankPdfDoc.addPage([400, 400]);
+        const blankBytes = Buffer.from(await blankPdfDoc.save());
+
+        let caughtErr: any = null;
+        try {
+          await client.convertChunkResilient(
+            blankBytes.toString('base64'),
+            blankBytes,
+            'scanned_book.pdf',
+            'application/pdf',
+            'auto',
+            'off'
+          );
+        } catch (err) {
+          caughtErr = err;
+        }
+        expect(caughtErr).toBeTruthy();
+        expect(caughtErr.code).toBe('REMOTE_AUTH_REDIRECT_AND_NO_GEMINI_KEY');
+        expect(caughtErr.nonRetryable).toBe(true);
+        expect(caughtErr.message).toContain('opencode.json');
+        expect(caughtErr.message).toContain('{env:GEMINI_API_KEY}');
+      } finally {
+        if (savedGemini !== undefined) process.env.GEMINI_API_KEY = savedGemini;
+        if (savedGoogle !== undefined) process.env.GOOGLE_API_KEY = savedGoogle;
+        if (savedGenAi !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = savedGenAi;
+      }
+    } finally {
+      await new Promise<void>((resolve) => redirectServer.close(() => resolve()));
     }
   });
 });

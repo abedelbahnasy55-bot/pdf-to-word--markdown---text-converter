@@ -1,3 +1,5 @@
+import { stripDiagramsForPlainText } from '../../shared/diagramCore';
+
 export interface DocumentRegionBlock {
   id: string;
   index: number;
@@ -163,7 +165,8 @@ export function spliceCorrectedRegion(
 /**
  * Converts refined Markdown into clean plain text consistently with OutputViewer.
  */
-export function markdownToPlainTextClean(markdown: string): string {
+export function markdownToPlainTextClean(rawMarkdown: string): string {
+  const markdown = stripDiagramsForPlainText(rawMarkdown);
   return markdown
     .replace(/\r?\n?[ \t]*---PAGE_BREAK---[ \t]*\r?\n?/g, '\n\n')
     .replace(/^---\s*$/gm, '\n------------------------\n')

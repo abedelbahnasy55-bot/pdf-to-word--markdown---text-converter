@@ -129,6 +129,39 @@ export function apiCorsMiddleware(
   next();
 }
 
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Cross-site request guard for cookie-authenticated state-changing endpoints.
+ * Permits requests with no Origin header (same-origin navigation, server-to-server, CLI/MCP)
+ * and rejects cross-origin mutations whose Origin fails the strict allowlist.
+ */
+export function csrfOriginGuardMiddleware(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  if (!STATE_CHANGING_METHODS.has(req.method.toUpperCase())) {
+    next();
+    return;
+  }
+  const origin = req.headers.origin;
+  if (typeof origin !== "string" || !origin.trim()) {
+    next();
+    return;
+  }
+  if (isAllowedCorsOrigin(origin.trim(), req)) {
+    next();
+    return;
+  }
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.status(403).json({
+    success: false,
+    error: "تم رفض الطلب لحماية أمان الجلسة (مصدر الطلب غير مصرّح به).",
+    code: "ORIGIN_FORBIDDEN",
+  });
+}
+
 /**
  * Unified Express body-parser & payload-size error handler (prevents raw HTML 413 / 400 errors).
  */

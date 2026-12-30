@@ -12,6 +12,17 @@ import {
   normalizeBracketsAndPunctuationCore,
 } from "./shared/arabicPipelineCore.js";
 import { buildUnifiedTranscriptionSystemPrompt, buildUnifiedTranscriptionUserPrompt } from "./shared/transcriptionPrompt.js";
+import {
+  normalizeDiagramMode,
+  protectDiagramBlocks,
+  restoreDiagramBlocks,
+  stripDiagramsForPlainText,
+  countDiagramsInMarkdown,
+} from "./shared/diagramCore.js";
+import {
+  resolveDiagramCropDirectivesInMarkdown,
+  extractHighResSinglePageImageForVision,
+} from "./server/services/diagramService.js";
 import { registerSmartCompilerRoutes } from "./server/smartCompilerRoutes.js";
 import { registerBackgroundJobRoutes } from "./server/backgroundJobManager.js";
 import { registerTeamAuth } from "./server/teamAuth.js";
@@ -37,6 +48,7 @@ import {
 } from "./server/config/runtimeConfig.js";
 import {
   apiCorsMiddleware,
+  csrfOriginGuardMiddleware,
   securityHeadersMiddleware,
   payloadAndSyntaxErrorHandler,
   apiNotFoundHandler,
@@ -51,6 +63,7 @@ import { registerInfoAndCliRoutes } from "./server/controllers/infoAndCliRoutes.
 import { registerDirectExtractRoutes } from "./server/controllers/directExtractRoutes.js";
 import { registerExportRoutes } from "./server/controllers/exportRoutes.js";
 import { registerDocxNumberingRoutes } from "./server/controllers/docxNumberingRoutes.js";
+import { registerDocxStylingRoutes } from "./server/controllers/docxStylingRoutes.js";
 import { registerSmartCorrectionRoutes } from "./server/controllers/smartCorrectionRoutes.js";
 
 const PROJECT_ROOT = resolveProjectRoot();
@@ -64,6 +77,7 @@ const HOST = resolveServerHost();
 
 app.use(securityHeadersMiddleware);
 app.use("/api", apiCorsMiddleware);
+app.use("/api", csrfOriginGuardMiddleware);
 
 // Increase payload limit for PDF base64 uploads (allowing large textbooks and multi-volume curricula)
 app.use(express.json({ limit: "250mb" }));
@@ -72,7 +86,7 @@ app.use(express.urlencoded({ extended: true, limit: "250mb" }));
 // Unified Express body-parser error-handling middleware (prevents raw HTML 413 / 400 errors)
 app.use(payloadAndSyntaxErrorHandler);
 
-// Sliding-window rate limiters for auth and compute-intensive routes
+// Sliding-window rate limiters for auth, compute-intensive, and telemetry routes
 const authRateLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000,
   maxRequests: 20,
@@ -85,14 +99,31 @@ const computeRateLimiter = createRateLimiter({
   keyPrefix: "compute",
   messageArabic: "عدد طلبات التحويل مرتفع جداً في الدقيقة الحالية. يرجى الانتظار ثوانٍ قليلة.",
 });
+const telemetryRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 120,
+  keyPrefix: "telemetry",
+  messageArabic: "تم تجاوز معدل إرسال بيانات المزامنة مؤقتاً. يرجى الانتظار لحظة.",
+});
 app.use("/api/auth/verify", authRateLimiter);
 app.use("/api/admin/auth/login", authRateLimiter);
 app.use("/api/admin/auth/setup", authRateLimiter);
+app.use("/api/admin/auth/firebase-login", authRateLimiter);
+app.use("/api/admin/auth/restore-vault", authRateLimiter);
 app.use("/api/convert-pdf", computeRateLimiter);
 app.use("/api/extract-direct-pdf", computeRateLimiter);
+app.use("/api/smart-correct", computeRateLimiter);
+app.use("/api/contextual-check", computeRateLimiter);
+app.use("/api/grammar-syntax-check", computeRateLimiter);
 app.use("/api/export-docx", computeRateLimiter);
 app.use("/api/docx/numbering", computeRateLimiter);
+app.use("/api/docx/styles", computeRateLimiter);
+app.use("/api/docx/publish-audit", computeRateLimiter);
+app.use("/api/docx/publish-autofix", computeRateLimiter);
 app.use("/api/compiler", computeRateLimiter);
+app.use("/api/jobs", computeRateLimiter);
+app.use("/api/client/telemetry", telemetryRateLimiter);
+app.use("/api/client/sync-history", telemetryRateLimiter);
 
 // Dedicated Admin Auth Manager (scrypt-hashed password + HMAC-SHA256 admin session)
 const adminAuth = new AdminAuthManager(path.join(PROJECT_ROOT, ".jobs"));
@@ -165,12 +196,13 @@ app.post("/api/convert-pdf", async (req, res) => {
 
     const directionPreference = options?.direction || "auto"; // 'auto' | 'rtl' | 'ltr'
     const preserveHandwriting = options?.preserveHandwriting !== false;
+    const diagramMode = normalizeDiagramMode(options?.diagramMode);
     // `mathPrecision` arrives on the request body and is part of the documented
     // API contract, but no prompt or output depends on it. Kept accepted so existing
     // clients do not break.
     void options?.mathPrecision;
 
-    const systemPrompt = buildUnifiedTranscriptionSystemPrompt();
+    const systemPrompt = buildUnifiedTranscriptionSystemPrompt({ diagramMode });
 
     // Detect mimeType if provided in data URL, default to application/pdf
     let mimeType = "application/pdf";
@@ -179,14 +211,15 @@ app.post("/api/convert-pdf", async (req, res) => {
       mimeType = mimeMatch[1];
     }
 
+    const sourceBuffer = Buffer.from(cleanBase64, "base64");
+
     // Pre-scan digital PDFs for geometric vector underlines / Underline annotations (fast 2.5s guard)
     let detectedPdfUnderlines: PdfUnderlineDetectionResult = { pages: [], totalUnderlines: 0 };
     if (isPdfHeader) {
       try {
-        const pdfChunkBuf = Buffer.from(cleanBase64, "base64");
         let guardTimer: ReturnType<typeof setTimeout> | undefined;
         detectedPdfUnderlines = await Promise.race([
-          detectPdfUnderlines(pdfChunkBuf),
+          detectPdfUnderlines(sourceBuffer),
           new Promise<PdfUnderlineDetectionResult>((resolve) => {
             guardTimer = setTimeout(() => resolve({ pages: [], totalUnderlines: 0 }), 2500);
           }),
@@ -201,17 +234,32 @@ app.post("/api/convert-pdf", async (req, res) => {
     const userPrompt = buildUnifiedTranscriptionUserPrompt({
       fileName: filename || "document.pdf",
       underlineHints: detectedPdfUnderlines.pages,
+      diagramMode,
     });
+
+    const timeoutMs = diagramMode === "off" ? 75000 : 120000;
+
+    // For single-page scanned PDFs (e.g. CamScanner), pass the native high-res JPEG directly to Gemini Vision
+    // for dramatically sharper Arabic handwriting recognition and pixel-aligned DIAGRAM_CROP bounding boxes.
+    let visionMimeType = mimeType;
+    let visionDataBase64 = cleanBase64;
+    if (mimeType === "application/pdf") {
+      const highResScan = await extractHighResSinglePageImageForVision(sourceBuffer);
+      if (highResScan) {
+        visionMimeType = highResScan.mimeType;
+        visionDataBase64 = highResScan.buffer.toString("base64");
+      }
+    }
 
     const outcome = await executeWithModelPool({
       ai,
       maxRounds: 3,
-      timeoutMs: 65000,
+      timeoutMs,
       respectCooldownGate: true,
       pauseBetweenRounds: true,
       pauseBetweenModelsMs: 400,
       buildTimeoutMessage: (modelName) =>
-        `Model ${modelName} call timed out after 65s (peak demand safeguard)`,
+        `Model ${modelName} call timed out after ${Math.round(timeoutMs / 1000)}s (peak demand safeguard)`,
       onModelAttempt: (round, maxRounds, modelName) => {
         console.log(`[Round ${round + 1}/${maxRounds}] Sending conversion request using model: ${modelName}...`);
       },
@@ -228,8 +276,8 @@ app.post("/api/convert-pdf", async (req, res) => {
               parts: [
                 {
                   inlineData: {
-                    mimeType: mimeType,
-                    data: cleanBase64,
+                    mimeType: visionMimeType,
+                    data: visionDataBase64,
                   },
                 },
                 {
@@ -241,7 +289,7 @@ app.post("/api/convert-pdf", async (req, res) => {
           config: {
             systemInstruction: systemPrompt,
             ...buildSafeThinkingConfig(modelName),
-            maxOutputTokens: 32768,
+            maxOutputTokens: 65536,
           },
         }),
     });
@@ -256,10 +304,14 @@ app.post("/api/convert-pdf", async (req, res) => {
     const rawText = outcome.responseText.trim();
     let markdownContent = rawText;
 
-    // In case the model wrapped in ```markdown ... ```
+    // In case the model wrapped in ```markdown ... ``` (never strip a leading ```diagram-svg or ```svg block!)
     if (markdownContent.startsWith("```markdown")) {
       markdownContent = markdownContent.replace(/^```markdown\s*/i, "").replace(/```\s*$/, "").trim();
-    } else if (markdownContent.startsWith("```") && markdownContent.endsWith("```")) {
+    } else if (
+      markdownContent.startsWith("```") &&
+      !/^```(?:diagram-svg|svg)\b/i.test(markdownContent) &&
+      markdownContent.endsWith("```")
+    ) {
       // If it returned json or general codeblock, check if it's JSON
       const inner = markdownContent.replace(/^```[a-z]*\s*/i, "").replace(/```\s*$/, "").trim();
       try {
@@ -283,9 +335,24 @@ app.post("/api/convert-pdf", async (req, res) => {
       }
     }
 
-    // Detect language & direction from text
-    const arabicCharCount = (markdownContent.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g) || []).length;
-    const latinCharCount = (markdownContent.match(/[a-zA-Z]/g) || []).length;
+    // Resolve precision DIAGRAM_CROP directives against the actual uploaded PDF/image source
+    if (diagramMode !== "off" && markdownContent.includes("DIAGRAM_CROP")) {
+      try {
+        const cropResult = await resolveDiagramCropDirectivesInMarkdown(
+          markdownContent,
+          sourceBuffer,
+          mimeType
+        );
+        markdownContent = cropResult.markdown;
+      } catch (cropErr) {
+        console.warn("[convert-pdf] Diagram crop resolution warning:", cropErr instanceof Error ? cropErr.message : String(cropErr));
+      }
+    }
+
+    // Detect language & direction from visible prose only (excluding SVG markup attributes / base64 payloads)
+    const proseForLangDetect = stripDiagramsForPlainText(markdownContent);
+    const arabicCharCount = (proseForLangDetect.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g) || []).length;
+    const latinCharCount = (proseForLangDetect.match(/[a-zA-Z]/g) || []).length;
     const isArabic = directionPreference === "rtl" || (directionPreference === "auto" && arabicCharCount >= latinCharCount * 0.4);
     const textDirection = isArabic ? "rtl" : "ltr";
     const detectedLanguage = arabicCharCount > 10 && latinCharCount > 10 ? "Arabic & English" : isArabic ? "Arabic" : "English";
@@ -326,7 +393,7 @@ app.post("/api/convert-pdf", async (req, res) => {
       cleaned = cleaned.replace(/\[\^[\s*]*\]/g, () => `[^${fnCounter++}]`);
 
       // 3. Remove residual debugging characters and artifacts
-      cleaned = cleaned.replace(/\\text\{([^\}]+)\}/g, '$1'); // Fix stray \text{} wrappers from OCR
+      cleaned = cleaned.replace(/\\text\{([^\}]+)\}/g, '$1'); // Fix stray \text{} wrappers outside math
       cleaned = cleaned.replace(/\u200B/g, ''); // Remove zero-width spaces
 
       // 4. Eliminate empty paragraphs and normalize spacing
@@ -393,26 +460,39 @@ app.post("/api/convert-pdf", async (req, res) => {
       return cleaned.trim();
     };
 
+    // Shield embedded SVG diagrams, cropped raster figures, and KaTeX math blocks across cleaning passes
+    const shieldedBeforeClean = protectDiagramBlocks(markdownContent);
+    const mathSpansBeforeClean: string[] = [];
+    let proseBody = shieldedBeforeClean.masked.replace(/\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, (m) => {
+      const idx = mathSpansBeforeClean.length;
+      mathSpansBeforeClean.push(m);
+      return `@@MATH_SPAN_${idx}@@`;
+    });
+
     // Preserve CSS-underlined spans before downstream cleaning, and normalize combining/LaTeX underlines
-    markdownContent = markdownContent
+    proseBody = proseBody
       .replace(/<span[^>]*style=["'][^"']*text-decoration\s*:\s*underline[^"']*["'][^>]*>([\s\S]*?)<\/span>/gi, '<u>$1</u>')
       .replace(/\\underline\{([^}]+)\}/g, '<u>$1</u>');
-    markdownContent = normalizeCombiningUnderlines(markdownContent);
-    markdownContent = cleanMarkdown(markdownContent);
-    markdownContent = markdownContent.replace(/\\underline\{([^}]+)\}/g, '<u>$1</u>');
+    proseBody = normalizeCombiningUnderlines(proseBody);
+    proseBody = cleanMarkdown(proseBody);
+    proseBody = proseBody.replace(/@@MATH_SPAN_(\d+)@@/g, (_, idx) => mathSpansBeforeClean[Number(idx)] ?? '');
+    proseBody = proseBody.replace(/\\underline\{([^}]+)\}/g, '<u>$1</u>');
     // Apply full Arabic normalization, OCR mojibake repair, MCQ stacking, exam/ayah normalization, bracket polish, and bilingual boundary polishing
-    markdownContent = normalizeBracketsAndPunctuationCore(
+    proseBody = normalizeBracketsAndPunctuationCore(
       normalizeExamPoetryAndAyahFormattingCore(
-        explodeMultipleChoicesCore(polishBilingualBoundariesCore(toStandardArabic(markdownContent)))
+        explodeMultipleChoicesCore(polishBilingualBoundariesCore(toStandardArabic(proseBody)))
       )
     );
     // Reinforce any missed digital PDF vector underlines on pages containing underline questions
     if (detectedPdfUnderlines.totalUnderlines > 0) {
-      markdownContent = applyVerifiedUnderlinesToMarkdown(markdownContent, detectedPdfUnderlines.pages, true);
+      proseBody = applyVerifiedUnderlinesToMarkdown(proseBody, detectedPdfUnderlines.pages, true);
     }
+    markdownContent = restoreDiagramBlocks(proseBody, shieldedBeforeClean.vault);
     markdownContent = sanitizeMarkdownOutput(markdownContent);
 
-    // Generate plainText safely without markdown syntax
+    const diagramStats = countDiagramsInMarkdown(markdownContent);
+
+    // Generate plainText safely without markdown syntax or raw SVG/base64 payloads
     const plainText = markdownContent
       .replace(/^---\s*$/gm, '\n------------------------\n') // horizontal rules in plain text
       .replace(/\\text\{([^\}]+)\}/g, '$1') // strip stray \text{} blocks
@@ -425,8 +505,9 @@ app.post("/api/convert-pdf", async (req, res) => {
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .replace(/^\s*[-*+]\s+/gm, "• ")
       .trim();
+    const safePlainText = stripDiagramsForPlainText(plainText).replace(/```(?:diagram-svg|svg)[\s\S]*?```/gi, '[رسم توضيحي]').trim();
 
-    const cleanedPlainText = plainText
+    const cleanedPlainText = safePlainText
       .replace(/<\/?(?:u|ins|s|sup|sub|mark)(?:\s[^>]*)?>/gi, '')
       .replace(/~~([^~]+)~~/g, '$1');
 
@@ -439,6 +520,8 @@ app.post("/api/convert-pdf", async (req, res) => {
       hasArabicText: arabicCharCount > 5,
       hasTables: markdownContent.includes("|"),
       hasHandwriting: preserveHandwriting,
+      hasDiagrams: diagramStats.total > 0,
+      diagramsCount: diagramStats.total,
       markdown: markdownContent,
       plainText: cleanedPlainText,
     };
@@ -736,6 +819,9 @@ registerExportRoutes(app);
 
 // Word (.docx) Numbering Stripper, PDF Synchronizer & Restyler API (/api/docx/numbering/*)
 registerDocxNumberingRoutes(app);
+
+// Word (.docx) & Adobe InDesign Designer Styles, Template Mapping, Pre-Publish Audit & Analytics API
+registerDocxStylingRoutes(app, PROJECT_ROOT);
 
 // Smart Regional Text Formatting & Numbering Refinement API (/api/smart-correct)
 registerSmartCorrectionRoutes(app);

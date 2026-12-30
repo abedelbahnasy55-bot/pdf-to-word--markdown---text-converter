@@ -112,17 +112,17 @@ function getModelTierLabel(tier?: ManagedModelView['tier']): {
     case 'flagship':
       return {
         label: 'دقة فائقة',
-        toneClass: 'text-blue-700 dark:text-blue-300',
+        toneClass: 'text-[#1B4D3E] dark:text-[#56A88B]',
       };
     case 'lite':
       return {
         label: 'سرعة وحصة عالية',
-        toneClass: 'text-emerald-700 dark:text-emerald-300',
+        toneClass: 'text-[#1B4D3E] dark:text-[#56A88B]',
       };
     default:
       return {
         label: 'متوازن',
-        toneClass: 'text-slate-600 dark:text-slate-400',
+        toneClass: 'text-[#5E584F] dark:text-[#968F83]',
       };
   }
 }
@@ -135,32 +135,32 @@ function getModelStatusLabel(
     case 'verified_free':
       return {
         label: 'نشط ومجاني',
-        toneClass: 'text-emerald-700 dark:text-emerald-300',
+        toneClass: 'text-[#1B4D3E] dark:text-[#56A88B]',
       };
     case 'candidate':
       return {
         label: 'جاهز في القائمة',
-        toneClass: 'text-blue-700 dark:text-blue-300',
+        toneClass: 'text-[#1B4D3E] dark:text-[#56A88B]',
       };
     case 'cooldown':
       return {
         label: `تهدئة مؤقتة (${cooldownSec}ث)`,
-        toneClass: 'text-amber-700 dark:text-amber-300',
+        toneClass: 'text-[#7A541C] dark:text-[#E8C98A]',
       };
     case 'daily_exhausted':
       return {
         label: 'استهلك الحد اليومي',
-        toneClass: 'text-amber-700 dark:text-amber-300',
+        toneClass: 'text-[#7A541C] dark:text-[#E8C98A]',
       };
     case 'paid_required':
       return {
         label: 'مدفوع مستبعد',
-        toneClass: 'text-slate-500 dark:text-slate-400',
+        toneClass: 'text-[#7C7569] dark:text-[#968F83]',
       };
     case 'unavailable':
       return {
         label: 'غير متاح بهذا المفتاح',
-        toneClass: 'text-red-600 dark:text-red-400',
+        toneClass: 'text-[#9F2B1D] dark:text-[#E68A7C]',
       };
   }
 }
@@ -722,7 +722,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
     return (
       <div
         dir="rtl"
-        className="max-w-md mx-auto w-full px-4 py-16 text-center text-sm text-slate-500 dark:text-slate-400"
+        className="max-w-md mx-auto w-full px-4 py-16 text-center text-sm text-[#7C7569] dark:text-[#968F83]"
       >
         جاري التحقق من جلسة المشرف...
       </div>
@@ -733,12 +733,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
     const isFirstRunSetup = adminAuth?.configured === false;
     return (
       <div dir="rtl" className="max-w-md mx-auto w-full px-4 py-10 sm:py-16">
-        <div className="bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#1E2433] rounded-xl p-6 sm:p-8 space-y-5">
+        <div className="bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl p-6 sm:p-8 space-y-5">
           <div className="space-y-1.5">
-            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+            <h1 className="text-lg font-bold text-[#171614] dark:text-[#F2EFE9] tracking-tight">
               {isFirstRunSetup ? 'إعداد كلمة مرور المشرف لأول مرة' : 'تسجيل دخول المشرف'}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-[#7C7569] dark:text-[#968F83] leading-relaxed">
               {isFirstRunSetup
                 ? 'سجّل الدخول بحساب المالك (Google) لاستعادة كلمة المرور المحفوظة سحابياً تلقائياً، أو أنشئ كلمة مرور جديدة.'
                 : 'سجّل الدخول بحساب المالك (Google) أو أدخل كلمة مرور المشرف للوصول إلى لوحة الإدارة.'}
@@ -749,7 +749,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             type="button"
             disabled={isLinkingGoogle || isSubmittingAdminAuth}
             onClick={() => void handleGoogleOwnerLogin()}
-            className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+            className="w-full py-2.5 px-4 rounded-lg bg-[#1B4D3E] hover:bg-[#153D31] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
           >
             <Cloud className="w-4 h-4" />
             <span>
@@ -760,18 +760,18 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           </button>
 
           <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-slate-200 dark:border-[#232938]" />
-            <span className="shrink mx-3 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+            <div className="flex-grow border-t border-[#E5E0D8] dark:border-[#2A2825]" />
+            <span className="shrink mx-3 text-[11px] font-medium text-[#968F83] dark:text-[#7C7569]">
               أو باستخدام كلمة المرور
             </span>
-            <div className="flex-grow border-t border-slate-200 dark:border-[#232938]" />
+            <div className="flex-grow border-t border-[#E5E0D8] dark:border-[#2A2825]" />
           </div>
 
           <form onSubmit={(e) => void handleAdminAuthSubmit(e)} className="space-y-4">
             <div className="space-y-1.5">
               <label
                 htmlFor="admin-password-input"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                className="block text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8]"
               >
                 كلمة مرور المشرف
               </label>
@@ -785,7 +785,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                 value={adminPasswordInput}
                 onChange={(e) => setAdminPasswordInput(e.target.value)}
                 placeholder={isFirstRunSetup ? '8 أحرف على الأقل' : 'أدخل كلمة المرور'}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-[#FBFBF9] dark:bg-[#0B0D12] text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#111110] text-sm font-mono text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30 focus:border-[#1B4D3E]/25"
               />
             </div>
 
@@ -793,7 +793,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="admin-password-confirm"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  className="block text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8]"
                 >
                   تأكيد كلمة المرور
                 </label>
@@ -807,7 +807,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   value={adminConfirmPasswordInput}
                   onChange={(e) => setAdminConfirmPasswordInput(e.target.value)}
                   placeholder="أعد كتابة كلمة المرور"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-[#FBFBF9] dark:bg-[#0B0D12] text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#111110] text-sm font-mono text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30 focus:border-[#1B4D3E]/25"
                 />
               </div>
             )}
@@ -815,7 +815,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             {adminAuthError && (
               <p
                 role="alert"
-                className="p-3 rounded-lg bg-red-50/80 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-xs font-medium text-red-700 dark:text-red-300"
+                className="p-3 rounded-lg bg-[#FAEEEB] dark:bg-[#2B1714] border border-[#E5B8AE] dark:border-[#5C2921] text-xs font-medium text-[#9F2B1D] dark:text-[#E68A7C]"
               >
                 {adminAuthError}
               </p>
@@ -825,7 +825,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               <button
                 type="submit"
                 disabled={isSubmittingAdminAuth}
-                className="w-full py-2.5 px-4 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isSubmittingAdminAuth
                   ? 'جاري التحقق...'
@@ -837,7 +837,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               <button
                 type="button"
                 onClick={onExitAdmin}
-                className="w-full py-2 px-4 rounded-lg border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300 text-xs font-medium transition-colors cursor-pointer"
+                className="w-full py-2 px-4 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3] text-xs font-medium transition-colors cursor-pointer"
               >
                 العودة لواجهة المستخدم
               </button>
@@ -851,12 +851,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
   return (
     <div dir="rtl" className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Supervisor Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-[#232938]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#E5E0D8] dark:border-[#2A2825]">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+          <h1 className="text-lg sm:text-2xl font-bold text-[#171614] dark:text-[#F2EFE9] tracking-tight">
             لوحة المشرف وإدارة المنصة
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs sm:text-sm text-[#7C7569] dark:text-[#968F83] mt-0.5">
             إدارة المستخدمين، الروابط، رمز الفريق، النماذج المجانية الحية، وأدوات CLI/MCP
           </p>
         </div>
@@ -879,8 +879,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               }}
               className={`px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors ${
                 overview.siteControls.conversionsEnabled
-                  ? 'border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  ? 'border border-[#DFC99B] dark:border-[#5C4A22] bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A] hover:bg-[#F7F1E3] dark:hover:bg-[#3A311D]'
+                  : 'bg-[#1B4D3E] hover:bg-[#1B4D3E] text-white'
               }`}
             >
               {overview.siteControls.conversionsEnabled ? (
@@ -902,8 +902,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             onClick={() => setLivePolling((v) => !v)}
             className={`px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
               livePolling
-                ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] text-slate-600 dark:text-slate-300'
+                ? 'border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B]'
+                : 'border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] text-[#5E584F] dark:text-[#C5BEB3]'
             }`}
             title="التحديث التلقائي المباشر كل 8 ثوانٍ"
           >
@@ -914,10 +914,10 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             type="button"
             disabled={isSyncingHistory}
             onClick={() => void handleSyncHistoricalData()}
-            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:bg-slate-50 dark:hover:bg-[#191F2E] disabled:opacity-50 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] disabled:opacity-50 text-[#4C4740] dark:text-[#E5E0D8] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             title="استرجاع التحويلات السابقة من مجلد الخادم وذاكرة المتصفح"
           >
-            <History className={`w-3.5 h-3.5 ${isSyncingHistory ? 'animate-spin text-blue-600' : ''}`} />
+            <History className={`w-3.5 h-3.5 ${isSyncingHistory ? 'animate-spin text-[#1B4D3E]' : ''}`} />
             <span>{isSyncingHistory ? 'جاري المزامنة...' : 'مزامنة السجلات'}</span>
           </button>
 
@@ -925,7 +925,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             type="button"
             disabled={isLoadingOverview}
             onClick={() => void loadGovernanceOverview(false)}
-            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#4C4740] dark:text-[#E5E0D8] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOverview ? 'animate-spin' : ''}`} />
             <span>تحديث</span>
@@ -935,7 +935,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             type="button"
             disabled={isDownloadingGuide}
             onClick={handleDownloadLinksGuide}
-            className="px-3 py-2 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3 py-2 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{isDownloadingGuide ? 'جاري التنزيل...' : 'ملف الروابط (.md)'}</span>
@@ -944,7 +944,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           <button
             type="button"
             onClick={() => void handleAdminLogout()}
-            className="px-3 py-2 rounded-lg border border-red-200 dark:border-red-500/30 bg-white dark:bg-[#111520] hover:bg-red-50 dark:hover:bg-red-500/10 text-red-700 dark:text-red-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3 py-2 rounded-lg border border-[#E5B8AE] dark:border-[#5C2921] bg-white dark:bg-[#181715] hover:bg-[#FAEEEB] dark:hover:bg-[#3A1F1A] text-[#9F2B1D] dark:text-[#E68A7C] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             title="تسجيل الخروج من جلسة المشرف"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -954,7 +954,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           <button
             type="button"
             onClick={onExitAdmin}
-            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-800 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3 py-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#2E2B27] dark:text-[#E5E0D8] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <ArrowRight className="w-3.5 h-3.5" />
             <span>التطبيق</span>
@@ -963,9 +963,9 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
       </div>
 
       {!cloudOwnerEmail && (
-        <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
-            <Cloud className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+        <div className="p-3.5 rounded-xl border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-[#1B4D3E] dark:text-[#56A88B] leading-relaxed">
+            <Cloud className="w-4 h-4 shrink-0 mt-0.5 text-[#1B4D3E] dark:text-[#56A88B]" />
             <span>
               اربط حساب المالك (Google) بضغطة واحدة لحفظ كلمة مرور المشرف في السحابة بشكل دائم بحيث لا يُطلب منك إعادة إنشائها بعد إعادة تشغيل الخادم.
             </span>
@@ -974,7 +974,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             type="button"
             disabled={isLinkingGoogle}
             onClick={() => void handleLinkCloudBackup()}
-            className="shrink-0 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="shrink-0 px-3.5 py-2 rounded-lg bg-[#1B4D3E] hover:bg-[#153D31] disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
           >
             {isLinkingGoogle ? 'جاري الحفظ السحابي...' : 'حفظ كلمة المرور سحابياً (Google)'}
           </button>
@@ -982,21 +982,21 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
       )}
 
       {cloudSyncNotice && (
-        <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2">
+        <div className="p-3 rounded-xl border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{cloudSyncNotice}</span>
         </div>
       )}
 
       {historySyncNotice && (
-        <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-800 dark:text-blue-200 text-xs font-semibold flex items-center gap-2">
+        <div className="p-3 rounded-xl border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{historySyncNotice}</span>
         </div>
       )}
 
       {guideDownloadNotice && (
-        <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2">
+        <div className="p-3 rounded-xl border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{guideDownloadNotice}</span>
         </div>
@@ -1006,7 +1006,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
       <nav
         aria-label="أقسام لوحة المشرف"
         role="tablist"
-        className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-[#232938]"
+        className="flex flex-wrap items-center gap-1 border-b border-[#E5E0D8] dark:border-[#2A2825]"
       >
         <button
           type="button"
@@ -1015,8 +1015,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           onClick={() => setActiveTab('dashboard')}
           className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'dashboard'
-              ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'border-[#1B4D3E]/25 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-transparent text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
           }`}
         >
           <BarChart3 className="w-4 h-4" />
@@ -1030,8 +1030,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           onClick={() => setActiveTab('users')}
           className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
             activeTab === 'users'
-              ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'border-[#1B4D3E]/25 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-transparent text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
           }`}
         >
           <Users className="w-4 h-4" />
@@ -1045,8 +1045,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           onClick={() => setActiveTab('logs')}
           className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
             activeTab === 'logs'
-              ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'border-[#1B4D3E]/25 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-transparent text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
           }`}
         >
           <History className="w-4 h-4" />
@@ -1060,8 +1060,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           onClick={() => setActiveTab('controls')}
           className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'controls'
-              ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'border-[#1B4D3E]/25 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-transparent text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
           }`}
         >
           <Sliders className="w-4 h-4" />
@@ -1075,8 +1075,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           onClick={() => setActiveTab('overview')}
           className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'overview'
-              ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'border-[#1B4D3E]/25 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-transparent text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
           }`}
         >
           <Globe className="w-4 h-4" />
@@ -1090,8 +1090,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           onClick={() => setActiveTab('instructions')}
           className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'instructions'
-              ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'border-[#1B4D3E]/25 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-transparent text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
           }`}
         >
           <Code2 className="w-4 h-4" />
@@ -1105,8 +1105,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           onClick={() => setActiveTab('cli')}
           className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'cli'
-              ? 'border-blue-600 text-blue-700 dark:text-blue-400'
-              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'border-[#1B4D3E]/25 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-transparent text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#E5E0D8]'
           }`}
         >
           <Terminal className="w-4 h-4" />
@@ -1119,21 +1119,21 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
         activeTab === 'logs' ||
         activeTab === 'controls') &&
         !overview && (
-          <section className="p-8 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl text-center space-y-3">
+          <section className="p-8 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl text-center space-y-3">
             {overviewError ? (
               <>
-                <p className="text-sm font-bold text-red-700 dark:text-red-300">{overviewError}</p>
+                <p className="text-sm font-bold text-[#9F2B1D] dark:text-[#E68A7C]">{overviewError}</p>
                 <button
                   type="button"
                   onClick={() => void loadGovernanceOverview(false)}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#1B4D3E] hover:bg-[#153D31] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>إعادة المحاولة</span>
                 </button>
               </>
             ) : (
-              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-semibold text-[#7C7569] dark:text-[#968F83]">
                 جاري تحميل بيانات لوحة المعلومات والمستخدمين وسجل التحويلات...
               </p>
             )}
@@ -1254,13 +1254,13 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
       {activeTab === 'overview' && (
         <div className="space-y-6">
           {/* Card 1: Categorized Links */}
-          <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl space-y-4">
+          <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-2xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-bold text-[#171614] dark:text-[#F2EFE9]">
                   1. خريطة الروابط المعتمدة وتوزيعها
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-[#7C7569] dark:text-[#968F83] mt-0.5">
                   الرابط العام للمستخدمين بدون أدوات إدارة، ورابط المشرف لإدارة القفل والنماذج والروابط.
                 </p>
               </div>
@@ -1268,7 +1268,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                 type="button"
                 disabled={isDownloadingGuide}
                 onClick={handleDownloadLinksGuide}
-                className="px-3 py-1.5 rounded-lg border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="px-3 py-1.5 rounded-lg border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 hover:bg-[#1B4D3E]/8 dark:hover:bg-[#1B4D3E]/20 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>تنزيل LINKS_GUIDE.md</span>
@@ -1276,12 +1276,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             </div>
 
             {/* Public User Link */}
-            <div className="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-500/10 space-y-2">
+            <div className="p-3.5 rounded-xl border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                <span className="text-xs font-bold text-[#1B4D3E] dark:text-[#56A88B]">
                   أ) الرابط العام للفريق والمستخدمين (يُرسل للجميع)
                 </span>
-                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="text-[11px] font-bold text-[#1B4D3E] dark:text-[#56A88B]">
                   واجهة نظيفة بدون أدوات المشرف
                 </span>
               </div>
@@ -1291,12 +1291,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   readOnly
                   dir="ltr"
                   value={publishedUrl}
-                  className="flex-1 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-white dark:bg-[#0E1118] text-xs font-mono text-slate-900 dark:text-slate-100 select-all"
+                  className="flex-1 px-3 py-1.5 rounded-lg border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-white dark:bg-[#141311] text-xs font-mono text-[#171614] dark:text-[#F2EFE9] select-all"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopy('pub', publishedUrl)}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-lg bg-[#1B4D3E] hover:bg-[#1B4D3E] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   {copiedKey === 'pub' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'pub' ? 'نُسخ' : 'نسخ'}</span>
@@ -1305,7 +1305,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   href={publishedUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-1.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-white dark:bg-[#0E1118] text-emerald-700 dark:text-emerald-300"
+                  className="p-1.5 rounded-lg border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-white dark:bg-[#141311] text-[#1B4D3E] dark:text-[#56A88B]"
                   title="فتح الرابط العام"
                   aria-label="فتح الرابط العام في نافذة جديدة"
                 >
@@ -1315,12 +1315,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             </div>
 
             {/* Admin Link */}
-            <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/60 dark:bg-blue-500/10 space-y-2">
+            <div className="p-3.5 rounded-xl border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                <span className="text-xs font-bold text-[#1B4D3E] dark:text-[#56A88B]">
                   ب) رابط المشرف والإدارة (لك وللمشرفين فقط)
                 </span>
-                <span className="text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                <span className="text-[11px] font-bold text-[#1B4D3E] dark:text-[#56A88B]">
                   يفتح هذه اللوحة الإدارية مباشرة
                 </span>
               </div>
@@ -1330,12 +1330,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   readOnly
                   dir="ltr"
                   value={adminUrl}
-                  className="flex-1 px-3 py-1.5 rounded-lg border border-blue-200 dark:border-blue-500/30 bg-white dark:bg-[#0E1118] text-xs font-mono text-slate-900 dark:text-slate-100 select-all"
+                  className="flex-1 px-3 py-1.5 rounded-lg border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 bg-white dark:bg-[#141311] text-xs font-mono text-[#171614] dark:text-[#F2EFE9] select-all"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopy('admin', adminUrl)}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-lg bg-[#1B4D3E] hover:bg-[#153D31] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   {copiedKey === 'admin' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'admin' ? 'نُسخ' : 'نسخ'}</span>
@@ -1344,12 +1344,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             </div>
 
             {/* Fallback Pre-Release Link */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#232938] bg-slate-50/70 dark:bg-[#0E1118] space-y-1.5">
+            <div className="p-3.5 rounded-xl border border-[#E5E0D8] dark:border-[#2A2825] bg-[#FAF8F4]/70 dark:bg-[#141311] space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-xs font-bold text-[#2E2B27] dark:text-[#E5E0D8]">
                   ج) رابط المعاينة المشترك البديل (ais-pre)
                 </span>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
                   احتياطي للرابط الرسمي
                 </span>
               </div>
@@ -1359,12 +1359,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   readOnly
                   dir="ltr"
                   value={sharedPreUrl}
-                  className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#141720] text-xs font-mono text-slate-700 dark:text-slate-300 select-all"
+                  className="flex-1 px-3 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#141720] text-xs font-mono text-[#4C4740] dark:text-[#C5BEB3] select-all"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopy('pre', sharedPreUrl)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#1B202C] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#1C1B18] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] cursor-pointer shrink-0"
                 >
                   {copiedKey === 'pre' ? 'نُسخ' : 'نسخ'}
                 </button>
@@ -1372,11 +1372,11 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             </div>
 
             {/* Owner-Only Links */}
-            <div className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/10 space-y-2">
-              <span className="block text-xs font-bold text-amber-900 dark:text-amber-200">
+            <div className="p-3.5 rounded-xl border border-[#DFC99B] dark:border-[#5C4A22] bg-[#F7F1E3] dark:bg-[#2A2315] space-y-2">
+              <span className="block text-xs font-bold text-[#7A541C] dark:text-[#E8C98A]">
                 د) روابط خاصة بك كمطوّر فقط (ممنوع مشاركتها مع الفريق):
               </span>
-              <ul className="text-xs text-amber-900/90 dark:text-amber-200/90 space-y-1 leading-relaxed list-disc pr-4">
+              <ul className="text-xs text-[#7A541C]/90 dark:text-[#E8C98A]/90 space-y-1 leading-relaxed list-disc pr-4">
                 <li>
                   <span dir="ltr" className="font-mono font-semibold">{devUrl}</span> — بيئة المعاينة التطويرية المقيدة بحسابك فقط.
                 </li>
@@ -1386,14 +1386,14 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               </ul>
             </div>
 
-            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0E1118] border border-slate-200 dark:border-[#232938]">
-              <code dir="ltr" className="text-[11px] font-mono text-slate-700 dark:text-slate-300 truncate">
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141311] border border-[#E5E0D8] dark:border-[#2A2825]">
+              <code dir="ltr" className="text-[11px] font-mono text-[#4C4740] dark:text-[#C5BEB3] truncate">
                 {deployCommand}
               </code>
               <button
                 type="button"
                 onClick={() => void handleCopy('deploy', deployCommand)}
-                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 shrink-0 cursor-pointer"
+                className="text-xs font-semibold text-[#1B4D3E] dark:text-[#56A88B] hover:underline flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 {copiedKey === 'deploy' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedKey === 'deploy' ? 'نُسخ' : 'نسخ أمر Cloud Run'}</span>
@@ -1402,23 +1402,23 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           </section>
 
           {/* Card 2: Team Passcode & Sessions */}
-          <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl space-y-3">
+          <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-2xl space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {authStatus?.lockEnabled ? (
-                  <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <Lock className="w-4 h-4 text-[#1B4D3E] dark:text-[#56A88B]" />
                 ) : (
-                  <Unlock className="w-4 h-4 text-slate-400" />
+                  <Unlock className="w-4 h-4 text-[#968F83]" />
                 )}
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-bold text-[#171614] dark:text-[#F2EFE9]">
                   2. رمز دخول الفريق وإدارة الجلسات
                 </h2>
               </div>
               <span
                 className={`text-xs font-bold ${
                   authStatus?.lockEnabled
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'text-[#1B4D3E] dark:text-[#56A88B]'
+                    : 'text-[#7C7569] dark:text-[#968F83]'
                 }`}
               >
                 {authStatus?.lockEnabled ? 'القفل مُفعّل (محمي برمز)' : 'مفتوح بدون رمز حالياً'}
@@ -1426,7 +1426,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
             </div>
 
             {authStatus?.envManaged ? (
-              <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 text-xs text-blue-800 dark:text-blue-300">
+              <div className="p-3 rounded-xl bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 text-xs text-[#1B4D3E] dark:text-[#56A88B]">
                 رمز الفريق مُدار حالياً عبر متغير البيئة{' '}
                 <span dir="ltr" className="font-mono font-bold">TEAM_ACCESS_CODE</span> في إعدادات الخادم.
               </div>
@@ -1443,12 +1443,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                         : 'اكتب رمز دخول الفريق (4 أحرف فأكثر، مثل TEAM-4821)'
                     }
                     dir="ltr"
-                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                    className="flex-1 px-3 py-2 rounded-xl border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30 focus:border-[#1B4D3E]/25"
                   />
                   <button
                     type="button"
                     onClick={() => setNewCode(generateSuggestedTeamCode())}
-                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#2A3142] bg-slate-50 dark:bg-[#1B202C] hover:bg-slate-100 dark:hover:bg-[#232938] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0 whitespace-nowrap"
+                    className="px-3 py-2 rounded-xl border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#FAF8F4] dark:bg-[#1C1B18] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     توليد رمز عشوائي
                   </button>
@@ -1459,7 +1459,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                     type="button"
                     disabled={isSavingAuth}
                     onClick={() => handleSavePasscode(true)}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    className="px-4 py-2 rounded-xl bg-[#1B4D3E] hover:bg-[#153D31] text-white text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
                   >
                     حفظ الرمز وتفعيل القفل
                   </button>
@@ -1470,7 +1470,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                         type="button"
                         disabled={isSavingAuth}
                         onClick={() => handleSavePasscode(false)}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#1B202C] hover:bg-slate-50 dark:hover:bg-[#232938] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                        className="px-3.5 py-2 rounded-xl border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#1C1B18] hover:bg-[#FAF8F4] dark:hover:bg-[#2A2825] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] cursor-pointer whitespace-nowrap"
                       >
                         تعطيل القفل
                       </button>
@@ -1479,7 +1479,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                         type="button"
                         disabled={isSavingAuth}
                         onClick={handleRevokeAll}
-                        className="px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50/70 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="px-3.5 py-2 rounded-xl border border-[#E5B8AE] dark:border-[#5C2921] bg-[#FAEEEB] dark:bg-[#2B1714] hover:bg-[#FAEEEB] dark:hover:bg-[#3A1F1A] text-xs font-semibold text-[#9F2B1D] dark:text-[#E68A7C] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <LogOut className="w-3.5 h-3.5" />
                         <span>إنهاء جلسات الأجهزة</span>
@@ -1494,8 +1494,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               <div
                 className={`p-2.5 rounded-xl text-xs font-semibold border ${
                   authFeedback.type === 'ok'
-                    ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300'
+                    ? 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 border-[#1B4D3E]/25 dark:border-[#56A88B]/30 text-[#1B4D3E] dark:text-[#56A88B]'
+                    : 'bg-[#FAEEEB] dark:bg-[#2B1714] border-[#E5B8AE] dark:border-[#5C2921] text-[#9F2B1D] dark:text-[#E68A7C]'
                 }`}
               >
                 {authFeedback.text}
@@ -1504,16 +1504,16 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
           </section>
 
           {/* Card 3: Live Free-Tier Model Pool */}
-          <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl space-y-3">
+          <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-2xl space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <Server className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                  <Server className="w-4 h-4 text-[#5E584F] dark:text-[#968F83]" />
+                  <h2 className="text-base font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums">
                     3. تجمع النماذج المجانية الحية ({activeModelsCount} نشط ومُتحقق)
                   </h2>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#7C7569] dark:text-[#968F83]">
                   يُدوّر الخادم الطلبات تلقائياً بين جميع النماذج المُتحققة لضمان أعلى دقة لغوية ومضاعفة الحصة اليومية دون توقف، مع استبعاد النماذج المدفوعة وغير المتاحة.
                 </p>
               </div>
@@ -1521,16 +1521,16 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                 type="button"
                 disabled={isLoadingModels}
                 onClick={() => void loadModelsStatus(true)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-slate-50 dark:bg-[#1B202C] hover:bg-slate-100 dark:hover:bg-[#232938] text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#FAF8F4] dark:bg-[#1C1B18] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingModels ? 'animate-spin' : ''}`} />
                 <span>فحص النماذج الحية الآن</span>
               </button>
             </div>
 
-            <div className="border border-slate-200 dark:border-[#232938] rounded-xl overflow-x-auto">
+            <div className="border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl overflow-x-auto">
               <table className="w-full text-right text-xs">
-                <thead className="bg-slate-50 dark:bg-[#0E1118] border-b border-slate-200 dark:border-[#232938] text-slate-600 dark:text-slate-400">
+                <thead className="bg-[#FAF8F4] dark:bg-[#141311] border-b border-[#E5E0D8] dark:border-[#2A2825] text-[#5E584F] dark:text-[#968F83]">
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">النموذج</th>
                     <th className="py-2.5 px-3 font-semibold">الفئة</th>
@@ -1539,12 +1539,12 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                     <th className="py-2.5 px-3 font-semibold text-left">النجاح / الأخطاء</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-[#1F2533]">
+                <tbody className="divide-y divide-[#EFECE5] dark:divide-[#1F2533]">
                   {models.length === 0 ? (
                     <tr>
                       <td
                         colSpan={5}
-                        className="py-4 px-3 text-center text-slate-500 dark:text-slate-400"
+                        className="py-4 px-3 text-center text-[#7C7569] dark:text-[#968F83]"
                       >
                         {isLoadingModels ? 'جاري فحص النماذج المتاحة...' : 'لا توجد بيانات فحص بعد.'}
                       </td>
@@ -1554,9 +1554,9 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                       const view = getModelStatusLabel(m.status, m.cooldownRemainingSec);
                       const tier = getModelTierLabel(m.tier);
                       return (
-                        <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-[#191E2B]">
+                        <tr key={m.id} className="hover:bg-[#FAF8F4]/70 dark:hover:bg-[#191E2B]">
                           <td
-                            className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                            className="py-2.5 px-3 font-mono text-[#2E2B27] dark:text-[#E5E0D8] whitespace-nowrap"
                             dir="ltr"
                           >
                             {m.id}
@@ -1567,7 +1567,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                           <td className={`py-2.5 px-3 font-semibold tabular-nums whitespace-nowrap ${view.toneClass}`}>
                             {view.label}
                           </td>
-                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 tabular-nums">
+                          <td className="py-2.5 px-3 text-[#7C7569] dark:text-[#968F83] tabular-nums">
                             {m.diagnosticNote
                               ? m.diagnosticNote
                               : m.avgLatencyMs
@@ -1575,7 +1575,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                               : '—'}
                           </td>
                           <td
-                            className="py-2.5 px-3 font-mono tabular-nums text-left text-slate-500 dark:text-slate-400 whitespace-nowrap"
+                            className="py-2.5 px-3 font-mono tabular-nums text-left text-[#7C7569] dark:text-[#968F83] whitespace-nowrap"
                             dir="ltr"
                           >
                             {m.successCount} / {m.errorCount}
@@ -1593,25 +1593,25 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
 
       {/* Tab 2: Project Custom Instructions */}
       {activeTab === 'instructions' && (
-        <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl space-y-4">
+        <section className="p-5 sm:p-6 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-2xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-bold text-[#171614] dark:text-[#F2EFE9]">
                 تعليمات هندسية مخصصة مستخرجة من معمارية وأكواد هذا المشروع
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[#7C7569] dark:text-[#968F83] mt-0.5">
                 انسخ هذا النص وضعه في خانة Custom Instructions لأي وكيل برمجي سيعمل على صيانة أو تطوير المشروع.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <div className="flex items-center bg-slate-100 dark:bg-[#0E1118] p-0.5 rounded-lg text-[11px] font-bold">
+              <div className="flex items-center bg-[#EFECE5] dark:bg-[#141311] p-0.5 rounded-lg text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => setInstructionLang('en')}
                   className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                     instructionLang === 'en'
-                      ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'bg-white dark:bg-[#2A2825] text-[#171614] dark:text-[#F2EFE9] shadow-2xs'
+                      : 'text-[#5E584F] dark:text-[#968F83]'
                   }`}
                 >
                   English (موصى به)
@@ -1621,8 +1621,8 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
                   onClick={() => setInstructionLang('ar')}
                   className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                     instructionLang === 'ar'
-                      ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'bg-white dark:bg-[#2A2825] text-[#171614] dark:text-[#F2EFE9] shadow-2xs'
+                      : 'text-[#5E584F] dark:text-[#968F83]'
                   }`}
                 >
                   العربية
@@ -1632,7 +1632,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopy('instructions', instructionsText)}
-                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-3.5 py-1.5 rounded-xl bg-[#1B4D3E] hover:bg-[#153D31] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 {copiedKey === 'instructions' ? (
                   <>
@@ -1651,7 +1651,7 @@ export const AdminConsolePage: React.FC<AdminConsolePageProps> = ({
 
           <pre
             dir={instructionLang === 'en' ? 'ltr' : 'rtl'}
-            className="p-4 rounded-xl border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] text-[11px] sm:text-xs font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed max-h-[540px] overflow-y-auto select-all"
+            className="p-4 rounded-xl border border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] text-[11px] sm:text-xs font-mono text-[#2E2B27] dark:text-[#E5E0D8] whitespace-pre-wrap leading-relaxed max-h-[540px] overflow-y-auto select-all"
           >
             {instructionsText}
           </pre>

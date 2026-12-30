@@ -62,14 +62,14 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
       aria-label="محادثة الأوامر والتحرير"
       className={`${mobilePane === 'chat' ? 'flex' : 'hidden'} ${
         isHiddenInFocus ? 'lg:hidden' : 'lg:flex'
-      } flex-1 lg:flex-[0.88] min-w-0 flex-col bg-white dark:bg-[#111520] lg:border-l border-slate-200/90 dark:border-[#1E2433] overflow-hidden`}
+      } flex-1 lg:flex-[0.88] min-w-0 flex-col bg-white dark:bg-[#181715] lg:border-l border-[#E5E0D8]/90 dark:border-[#2A2825] overflow-hidden`}
     >
       {/* Clean Top Bar */}
-      <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-[#1E2433] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-2.5 border-b border-[#E5E0D8]/80 dark:border-[#2A2825] flex items-center justify-between gap-2 shrink-0">
         <div
           role="tablist"
           aria-label="وضع المحادثة"
-          className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100/90 dark:bg-[#0B0D12] border border-slate-200/80 dark:border-[#1E2433]"
+          className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#EFECE5]/90 dark:bg-[#111110] border border-[#E5E0D8]/80 dark:border-[#2A2825]"
         >
           <button
             type="button"
@@ -78,8 +78,8 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
             onClick={() => onChangeChatActionMode('auto')}
             className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
               chatActionMode === 'auto'
-                ? 'bg-white dark:bg-[#1B2232] text-slate-900 dark:text-slate-100 shadow-2xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'bg-white dark:bg-[#1B2232] text-[#171614] dark:text-[#F2EFE9] shadow-2xs'
+                : 'text-[#7C7569] dark:text-[#968F83] hover:text-[#2E2B27] dark:hover:text-[#E5E0D8]'
             }`}
           >
             {hasCompiledAnthology ? 'تعديل وتنقيح' : 'تجميع وهيكلة'}
@@ -91,8 +91,8 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
             onClick={() => onChangeChatActionMode('ask')}
             className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
               chatActionMode === 'ask'
-                ? 'bg-white dark:bg-[#1B2232] text-slate-900 dark:text-slate-100 shadow-2xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                ? 'bg-white dark:bg-[#1B2232] text-[#171614] dark:text-[#F2EFE9] shadow-2xs'
+                : 'text-[#7C7569] dark:text-[#968F83] hover:text-[#2E2B27] dark:hover:text-[#E5E0D8]'
             }`}
           >
             سؤال عن المصادر
@@ -103,7 +103,7 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
         {hasCompiledAnthology && (
           <div className="flex items-center gap-1">
             {activeVersionLabel && (
-              <span className="hidden xl:inline text-[11px] text-slate-500 dark:text-slate-400 ml-1 truncate max-w-[140px]">
+              <span className="hidden xl:inline text-[11px] text-[#7C7569] dark:text-[#968F83] ml-1 truncate max-w-[140px]">
                 {activeVersionLabel}
               </span>
             )}
@@ -113,7 +113,7 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
               onClick={onUndoDraft}
               title="تراجع للنسخة السابقة"
               aria-label="تراجع للنسخة السابقة"
-              className="p-1.5 rounded-md border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300 disabled:opacity-35 cursor-pointer transition-colors"
+              className="p-1.5 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3] disabled:opacity-35 cursor-pointer transition-colors"
             >
               <Undo2 className="w-3.5 h-3.5" />
             </button>
@@ -123,7 +123,7 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
               onClick={onRedoDraft}
               title="إعادة للنسخة الأحدث"
               aria-label="إعادة للنسخة الأحدث"
-              className="p-1.5 rounded-md border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300 disabled:opacity-35 cursor-pointer transition-colors"
+              className="p-1.5 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3] disabled:opacity-35 cursor-pointer transition-colors"
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
@@ -138,7 +138,7 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
             return (
               <div
                 key={m.id}
-                className="text-center text-[11px] text-slate-500 dark:text-slate-400 py-1 border-y border-slate-100 dark:border-[#1B2130]"
+                className="text-center text-[11px] text-[#7C7569] dark:text-[#968F83] py-1 border-y border-[#EFECE5] dark:border-[#1B2130]"
               >
                 {m.text}
               </div>
@@ -148,7 +148,7 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
           if (m.role === 'user') {
             return (
               <div key={m.id} className="flex justify-start">
-                <div className="max-w-[88%] rounded-xl rounded-tr-xs bg-slate-900 dark:bg-blue-600 text-white px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap">
+                <div className="max-w-[88%] rounded-xl rounded-tr-xs bg-[#171614] dark:bg-[#2E6F5A] text-white px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap">
                   {m.text}
                 </div>
               </div>
@@ -157,11 +157,11 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
 
           return (
             <div key={m.id} className="space-y-1.5">
-              <div className="rounded-xl bg-[#FBFBF9] dark:bg-[#0E1118] border border-slate-200/80 dark:border-[#1E2433] px-3.5 py-3 text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+              <div className="rounded-xl bg-[#F6F4EF] dark:bg-[#141311] border border-[#E5E0D8]/80 dark:border-[#2A2825] px-3.5 py-3 text-xs sm:text-[13px] text-[#2E2B27] dark:text-[#F2EFE9] leading-relaxed prose prose-sm dark:prose-invert max-w-none">
                 <EditorialMarkdownRenderer markdown={m.text} isRtl={true} />
               </div>
               {m.metaSummary && (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums px-1">
+                <p className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums px-1">
                   {m.metaSummary}
                 </p>
               )}
@@ -171,22 +171,22 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
 
         {/* Live Pipeline Progress Rail with Stop Button */}
         {isRunning && pipelineProgress && (
-          <div className="rounded-xl border border-blue-200/80 dark:border-blue-500/30 bg-blue-50/40 dark:bg-blue-500/5 p-3.5 space-y-3">
+          <div className="rounded-xl border border-[#1B4D3E]/80 dark:border-[#56A88B]/30 bg-[#1B4D3E]/40 dark:bg-[#56A88B]/5 p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400 shrink-0" />
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                <Loader2 className="w-4 h-4 animate-spin text-[#1B4D3E] dark:text-[#56A88B] shrink-0" />
+                <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9] truncate">
                   {pipelineProgress.stageLabel}
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400 tabular-nums">
+                <span className="text-xs font-mono font-bold text-[#1B4D3E] dark:text-[#56A88B] tabular-nums">
                   {pipelineProgress.percentage}%
                 </span>
                 <button
                   type="button"
                   onClick={onCancelRunning}
-                  className="px-2.5 py-1 rounded-md border border-red-200 dark:border-red-500/30 bg-white dark:bg-[#111520] hover:bg-red-50 dark:hover:bg-red-500/10 text-red-700 dark:text-red-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  className="px-2.5 py-1 rounded-md border border-[#E5B8AE] dark:border-[#5C2921] bg-white dark:bg-[#181715] hover:bg-[#FAEEEB] dark:hover:bg-[#3A1F1A] text-[#9F2B1D] dark:text-[#E68A7C] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <Square className="w-3 h-3 fill-current" />
                   <span>إيقاف</span>
@@ -194,14 +194,14 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
               </div>
             </div>
 
-            <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-[#1E2433] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#E5E0D8]/80 dark:bg-[#2A2825] overflow-hidden">
               <div
-                className="h-full bg-blue-600 dark:bg-blue-500 transition-all duration-300"
+                className="h-full bg-[#1B4D3E] dark:bg-[#56A88B] transition-all duration-300"
                 style={{ width: `${Math.max(4, Math.min(100, pipelineProgress.percentage))}%` }}
               />
             </div>
 
-            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-[11px] text-[#5E584F] dark:text-[#C5BEB3] leading-relaxed">
               {pipelineProgress.detailMessage}
             </p>
 
@@ -214,10 +214,10 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
                     key={step.id}
                     className={`text-center py-1 px-1 rounded text-[10px] font-medium truncate ${
                       isDone
-                        ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-500/10'
+                        ? 'text-[#1B4D3E] dark:text-[#56A88B] bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10'
                         : isCurrent
-                        ? 'text-blue-700 dark:text-blue-300 bg-blue-100/70 dark:bg-blue-500/15 font-bold'
-                        : 'text-slate-400 dark:text-slate-500'
+                        ? 'text-[#1B4D3E] dark:text-[#56A88B] bg-[#1B4D3E]/10 dark:bg-[#56A88B]/15 font-bold'
+                        : 'text-[#968F83] dark:text-[#7C7569]'
                     }`}
                   >
                     <span className="inline-flex items-center gap-0.5">
@@ -236,13 +236,13 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
 
       {/* Contextual Quick Refinements when Draft Exists */}
       {hasCompiledAnthology && !isRunning && chatActionMode === 'auto' && (
-        <div className="px-3.5 py-2 border-t border-slate-100 dark:border-[#1B2130] flex items-center gap-1.5 overflow-x-auto shrink-0">
+        <div className="px-3.5 py-2 border-t border-[#EFECE5] dark:border-[#1B2130] flex items-center gap-1.5 overflow-x-auto shrink-0">
           {QUICK_REFINEMENTS.map((refinement) => (
             <button
               key={refinement}
               type="button"
               onClick={() => onSendChat(refinement)}
-              className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-[#262E40] bg-[#FBFBF9] dark:bg-[#0E1118] hover:border-blue-500 text-[11px] font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] hover:border-[#1B4D3E]/25 text-[11px] font-medium text-[#4C4740] dark:text-[#C5BEB3] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               {refinement}
             </button>
@@ -256,9 +256,9 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
           e.preventDefault();
           onSendChat();
         }}
-        className="p-3 border-t border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0E1118] shrink-0"
+        className="p-3 border-t border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] shrink-0"
       >
-        <div className="relative rounded-xl border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/20 transition-all">
+        <div className="relative rounded-xl border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] focus-within:border-[#1B4D3E]/25 focus-within:ring-2 focus-within:ring-[#1B4D3E]/20 transition-all">
           <textarea
             rows={2}
             value={chatInput}
@@ -277,18 +277,18 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
                 ? 'اطلب تعديلاً على التجميعة (مثال: انقل الإجابات للملحق أو رتب من الأحدث للأقدم)...'
                 : 'اكتب خطة التجميع المطلوبة من المصادر المحددة...'
             }
-            className="w-full px-3.5 pt-2.5 pb-9 bg-transparent text-xs sm:text-[13px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 resize-none focus:outline-none leading-relaxed"
+            className="w-full px-3.5 pt-2.5 pb-9 bg-transparent text-xs sm:text-[13px] text-[#171614] dark:text-[#F2EFE9] placeholder:text-[#968F83] resize-none focus:outline-none leading-relaxed"
           />
 
           <div className="absolute bottom-2 left-2 right-3 flex items-center justify-between gap-2">
-            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+            <span className="text-[10px] text-[#968F83] dark:text-[#7C7569]">
               Enter للإرسال · Shift+Enter لسطر جديد
             </span>
             {isRunning ? (
               <button
                 type="button"
                 onClick={onCancelRunning}
-                className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-3 py-1 rounded-lg bg-[#9F2B1D] hover:bg-[#9F2B1D] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Square className="w-3 h-3 fill-current" />
                 <span>إيقاف</span>
@@ -297,7 +297,7 @@ export const CompilerChatPane: React.FC<CompilerChatPaneProps> = ({
               <button
                 type="submit"
                 disabled={!chatInput.trim()}
-                className="px-3 py-1 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 disabled:opacity-35 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-3 py-1 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] disabled:opacity-35 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <span>إرسال</span>
                 <Send className="w-3 h-3" />

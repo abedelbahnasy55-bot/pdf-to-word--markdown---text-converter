@@ -51,31 +51,31 @@ export const TeamAccessGate: React.FC<TeamAccessGateProps> = ({
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-[#FBFBF9] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 flex flex-col justify-between px-4 py-6 transition-colors"
+      className="min-h-screen bg-[#F6F4EF] dark:bg-[#111110] text-[#171614] dark:text-[#F2EFE9] flex flex-col justify-between px-4 py-6 transition-colors"
     >
       <div className="max-w-md w-full mx-auto flex items-center justify-between">
-        <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <span className="text-sm font-bold tracking-tight text-[#171614] dark:text-[#F2EFE9]">
           PDF Converter
         </span>
         <button
           type="button"
           onClick={onToggleTheme}
           aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'}
-          className="w-9 h-9 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#141720] hover:bg-slate-100 dark:hover:bg-[#1C2130] text-slate-700 dark:text-amber-300 flex items-center justify-center transition-colors cursor-pointer"
+          className="w-9 h-9 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#141720] hover:bg-[#EFECE5] dark:hover:bg-[#1C2130] text-[#4C4740] dark:text-[#E8C98A] flex items-center justify-center transition-colors cursor-pointer"
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
       </div>
 
-      <div className="max-w-md w-full mx-auto bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-2xl p-6 sm:p-8 shadow-sm">
-        <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-[#1B202C] border border-slate-200 dark:border-[#2A3142] flex items-center justify-center text-slate-800 dark:text-slate-200 mb-5">
+      <div className="max-w-md w-full mx-auto bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-2xl p-6 sm:p-8 shadow-sm">
+        <div className="w-11 h-11 rounded-xl bg-[#EFECE5] dark:bg-[#1C1B18] border border-[#E5E0D8] dark:border-[#2E2C28] flex items-center justify-center text-[#2E2B27] dark:text-[#E5E0D8] mb-5">
           <Lock className="w-5 h-5" />
         </div>
 
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">
+        <h1 className="text-xl font-bold text-[#171614] dark:text-[#F2EFE9] mb-2">
           بوابة دخول الفريق
         </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
+        <p className="text-sm text-[#5E584F] dark:text-[#968F83] leading-relaxed mb-6">
           أدخل رمز الوصول الخاص بالفريق لفتح منصة تحويل المستندات وتجميع الملفات دون الحاجة لتسجيل دخول بحساب شخصي.
         </p>
 
@@ -83,7 +83,7 @@ export const TeamAccessGate: React.FC<TeamAccessGateProps> = ({
           <div>
             <label
               htmlFor="team-access-code-input"
-              className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5"
+              className="block text-xs font-bold text-[#4C4740] dark:text-[#C5BEB3] mb-1.5"
             >
               رمز دخول الفريق
             </label>
@@ -100,25 +100,25 @@ export const TeamAccessGate: React.FC<TeamAccessGateProps> = ({
                 }}
                 placeholder="أدخل رمز الفريق"
                 dir="ltr"
-                className="w-full px-3.5 py-2.5 pl-10 rounded-xl border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-slate-900 dark:text-slate-100 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 transition-colors"
+                className="w-full px-3.5 py-2.5 pl-10 rounded-xl border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-[#171614] dark:text-[#F2EFE9] text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30 focus:border-[#1B4D3E]/25 transition-colors"
               />
               <button
                 type="button"
                 onClick={() => setShowCode((v) => !v)}
                 aria-label={showCode ? 'إخفاء الرمز' : 'إظهار الرمز'}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 cursor-pointer"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#968F83] hover:text-[#4C4740] dark:hover:text-[#E5E0D8] p-1 cursor-pointer"
               >
                 {showCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
-          <label className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 text-xs text-[#5E584F] dark:text-[#968F83] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={rememberDevice}
               onChange={(e) => setRememberDevice(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 dark:border-[#2A3142] text-blue-600 focus:ring-blue-600"
+              className="w-4 h-4 rounded border-[#DDD7CD] dark:border-[#2E2C28] text-[#1B4D3E] focus:ring-[#1B4D3E]/35"
             />
             <span>تذكر هذا الجهاز لمدة 30 يوماً</span>
           </label>
@@ -126,7 +126,7 @@ export const TeamAccessGate: React.FC<TeamAccessGateProps> = ({
           {errorMsg && (
             <div
               role="alert"
-              className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-xs font-semibold text-red-700 dark:text-red-300"
+              className="p-3 rounded-xl bg-[#FAEEEB] dark:bg-[#2B1714] border border-[#E5B8AE] dark:border-[#5C2921] text-xs font-semibold text-[#9F2B1D] dark:text-[#E68A7C]"
             >
               {errorMsg}
             </div>
@@ -135,7 +135,7 @@ export const TeamAccessGate: React.FC<TeamAccessGateProps> = ({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+            className="w-full py-2.5 px-4 rounded-xl bg-[#1B4D3E] hover:bg-[#153D31] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
           >
             <span>{isSubmitting ? 'جاري التحقق...' : 'دخول إلى المنصة'}</span>
             {!isSubmitting && <ArrowLeft className="w-4 h-4" />}
@@ -143,7 +143,7 @@ export const TeamAccessGate: React.FC<TeamAccessGateProps> = ({
         </form>
       </div>
 
-      <div className="max-w-md w-full mx-auto text-center text-xs text-slate-400 dark:text-slate-500">
+      <div className="max-w-md w-full mx-auto text-center text-xs text-[#968F83] dark:text-[#7C7569]">
         وصول محمي برمز الفريق · يعمل على جميع الأجهزة
       </div>
     </div>

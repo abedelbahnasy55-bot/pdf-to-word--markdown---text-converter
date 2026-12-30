@@ -24,6 +24,13 @@
 | `/api/contextual-check` | `POST` | محمي بالقفل | التدقيق السياقي الشرعي والمصدري للآيات والأحاديث والمصطلحات |
 | `/api/grammar-syntax-check` | `POST` | محمي بالقفل | التحليل النحوي والتركيبي واكتشاف البتر المفتوح في الجمل العربية |
 | `/api/export-docx` | `POST` | محمي بالقفل | توليد مستند Word (`.docx`) عبر محرك التخطيط ثنائي اللغة (RTL/LTR) |
+| `/api/docx/styles/kits` | `GET` | محمي بالقفل | استرجاع حزم ستايلات المصممين الجاهزة (Word و Adobe InDesign) والأدوار الدلالية الـ 16 |
+| `/api/docx/styles/analyze` | `POST` | محمي بالقفل | تحليل فقرات مستند Word أو Markdown وتصنيفها تلقائياً إلى أدوار دلالية للستايلات |
+| `/api/docx/styles/inspect-template` | `POST` | محمي بالقفل | فحص قالب مصمم (`.docx`/`.dotx`) واستخراج ستايلاته واقتراح خريطة ربط تلقائية |
+| `/api/docx/styles/apply` | `POST` | محمي بالقفل | حقن ستايلات Word و InDesign الحقيقية (`word/styles.xml`) وتصدير ملف Word أو حزمة تسليم ZIP شاملة ملف `.idml` و`InDesign_Style_Map.txt` |
+| `/api/docx/styles/export-idml` | `POST` | محمي بالقفل | تصدير مباشر إلى حزمة **Adobe InDesign IDML (`.idml`)** مطابقة 1:1 لستايلات الفقرات والحروف المعتمدة (أو قالب المصمم المرفوع) مع World-Ready Composer للغة العربية |
+| `/api/docx/publish-audit` | `POST` | محمي بالقفل | تشغيل بوابة فحص ما قبل النشر (8 فحوصات حتمية لجودة الطباعة و InDesign) |
+| `/api/analytics/studio-summary` | `GET` | محمي بالقفل | استرجاع مؤشرات وتحليلات الاستوديو المجمّعة (الصفحات، طرق الاستخراج، جودة الملفات) |
 | `/api/docx/numbering/scan` | `POST` | محمي بالقفل | فحص وتحليل أنماط الترقيم والقوائم التلقائية والشذوذ والترقيم المزدوج في Word أو Markdown |
 | `/api/docx/numbering/apply-rules` | `POST` | محمي بالقفل | تطبيق قوالب وقواعد الترقيم المخصصة (إصلاح الشذوذ، الأكاديمي، الأزهري، الاختيارات الدائرية) |
 | `/api/docx/numbering/strip` | `POST` | محمي بالقفل | تجريد جميع أنماط الترقيم والقوائم التلقائية من مستند Word دون المساس بتنسيق النص |
@@ -39,8 +46,8 @@
 | `/api/compiler/refine` | `POST` | محمي بالقفل | تنقيح وصياغة مسودة الكراسة أو التجميع حسب توجيهات المستخدم |
 | `/api/compiler/ask` | `POST` | محمي بالقفل | الإجابة الاستعلامية المباشرة والموثقة من داخل المصادر المختارة |
 | `/api/compiler/semantic-search` | `POST` | محمي بالقفل | البحث الدلالي واللفظي الهجين بالمتجهات عبر فقرات المصادر |
-| `/api/cli/tools-info` | `GET` | محمي بالقفل | بيانات أدوات MCP v3.1.0 (14 أداة)، وحدات النواة الـ 6 المضمنة، وأنساق الخطوط المعتمدة |
-| `/api/cli/download/:name` | `GET` | محمي بالقفل | تنزيل حزمة التثبيت `bundle.zip` (شاملة 6 وحدات نواة + محرك الترقيم والبحث الدلالي المحلي) أو سكربتات CLI و MCP المستقلة |
+| `/api/cli/tools-info` | `GET` | محمي بالقفل | بيانات أدوات MCP v3.5.0 (19 أداة)، وحدات النواة الـ 9 (شاملة `docxStylingCore.js` و`indesignIdmlCore.js`) + وحدتَي `lib/converter.js` و`lib/docx-builder.js` + `setup-opencode.mjs` المضمنة، وحزم ستايلات المصممين وأنساق الخطوط المعتمدة |
+| `/api/cli/download/:name` | `GET` | محمي بالقفل | تنزيل حزمة التثبيت `bundle.zip` (شاملة `setup-opencode.mjs`، `lib/converter.js`، `lib/docx-builder.js`، 9 وحدات نواة، محرك ستايلات Word و InDesign وتصدير IDML وفحص النشر، والمهام الخلفية غير الحاجبة) أو سكربتات CLI و MCP المستقلة |
 | `/api/links-guide/download` | `GET` | محمي بالقفل | تنزيل دليل الروابط الشامل `LINKS_GUIDE.md` |
 | `/api/client/policy` | `GET` | محمي بالقفل | استرجاع سياسة الموقع والمستخدم الحالية (حالة الإتاحة، رسائل المشرف، الحدود، والمزايا المسموحة) |
 | `/api/client/telemetry` | `POST` | محمي بالقفل | تسجيل وتحديث دورة حياة التحويل (`started` / `completed` / `paused` / `failed` / `blocked`) وعدد الصفحات |
@@ -69,28 +76,32 @@
 ```json
 {
   "pdfBase64": "JVBERi0xLjQK...",
-  "filename": "balagha_exam.pdf",
+  "filename": "statics_exam.pdf",
   "options": {
     "direction": "rtl",
-    "preserveHandwriting": true
+    "preserveHandwriting": true,
+    "diagramMode": "auto"
   }
 }
 ```
+> قيم `diagramMode`: `"auto"` (الافتراضي: إعادة بناء هندسية متجهية `diagram-svg` مع قص دقيق للأشكال العضوية)، `"svg"` (متجهات SVG)، `"crop"` (قص دقيق من المصدر مع تبييض الخلفية)، أو `"off"` (نص فقط).
 
 ### الاستجابة الناجحة (`HTTP 200 OK`):
 ```json
 {
   "success": true,
   "data": {
-    "title": "بوكليت مادة البلاغة",
+    "title": "تمارين الازدواج — الاستاتيكا",
     "detectedLanguage": "Arabic",
     "textDirection": "rtl",
     "pageCountEstimate": 3,
-    "markdown": "# بوكليت مادة البلاغة\n\nس١: أعرب ما تحته خط: <u>العلم</u> نور.\n...",
-    "plainText": "بوكليت مادة البلاغة\n\nس١: أعرب ما تحته خط: العلم نور...",
+    "markdown": "# تمارين الازدواج\n\nس١: أوجد عزم الازدواج...\n```diagram-svg\n<svg ...>...</svg>\n```\n...",
+    "plainText": "تمارين الازدواج\n\nس١: أوجد عزم الازدواج...",
     "hasArabicText": true,
-    "hasTables": true,
-    "hasMathOrScience": false
+    "hasTables": false,
+    "hasMathOrScience": true,
+    "hasDiagrams": true,
+    "diagramsCount": 12
   }
 }
 ```
@@ -126,15 +137,15 @@
 
 ---
 
-## 4. تحميل حزمة الـ CLI و الـ MCP الجاهزة (`/api/cli/download/:scriptName` — v3.1.0)
+## 4. تحميل حزمة الـ CLI و الـ MCP الجاهزة (`/api/cli/download/:scriptName` — v3.2.0)
 
 | المعامل `:scriptName` | نوع المحتوى المُعاد | الوصف |
 | :--- | :--- | :--- |
-| `bundle` أو `bundle.zip` | `application/zip` | حزمة متكاملة v3.1.0 تحوي سكربتات Node.js و Python و MCP (14 أداة متطابقة 1:1 مع الموقع) و `package.json` و `README.md` وجميع وحدات النواة الـ 6 (`arabicPipelineCore.js`، `typographyDocxCore.js`، `transcriptionPrompt.js`، `docxNumberingCore.js`، `docxNumberingRulesCore.js`، `semanticSearchCore.js`) |
-| `mcp-server` | `application/javascript` | خادم بروتوكول سياق النماذج `mcp-server.js` v3.1.0 مع 14 أداة (التحويل، محرك الترقيم، المعالجة الموضعية، البحث الدلالي والتجميع، المهام الخلفية) ودعم `TEAM_ACCESS_CODE` |
-| `batch-runner-js` | `application/javascript` | مُشغل التيرمينال للدفعات `batch-runner.js` v3.1.0 مع دعم `--numbering-preset` و`--numbering-mode` و`--team-code` |
-| `batch-runner-py` | `text/x-python` | مشغل بايثون `batch_runner.py` v3.1.0 مع استخراج رقمي أولاً، ترويسة `x-goog-api-key` الآمنة، وتصدير `.docx` عبر `/api/export-docx` |
-| `package.json` | `application/json` | ملف إعدادات الحزم v3.1.0 مع `"type": "module"` و`@google/genai` |
+| `bundle` أو `bundle.zip` | `application/zip` | حزمة متكاملة v3.2.0 تحوي سكربتات Node.js و Python و MCP (14 أداة متطابقة 1:1 مع الموقع) و `package.json` و `README.md` وجميع وحدات النواة الـ 7 (`arabicPipelineCore.js`، `typographyDocxCore.js`، `transcriptionPrompt.js`، `diagramCore.js`، `docxNumberingCore.js`، `docxNumberingRulesCore.js`، `semanticSearchCore.js`) |
+| `mcp-server` | `application/javascript` | خادم بروتوكول سياق النماذج `mcp-server.js` v3.2.0 مع 14 أداة، دعم `diagram_mode` (`auto|svg|crop|off`) وتضمين الرسومات المتجهية SVG و PNG في `.docx`، ودعم `TEAM_ACCESS_CODE` |
+| `batch-runner-js` | `application/javascript` | مُشغل التيرمينال للدفعات `batch-runner.js` v3.2.0 مع دعم `--diagrams` و`--numbering-preset` و`--numbering-mode` و`--team-code` |
+| `batch-runner-py` | `text/x-python` | مشغل بايثون `batch_runner.py` v3.2.0 مع `--diagrams`، استخراج رقمي أولاً، ترويسة `x-goog-api-key` الآمنة، وتصدير `.docx` عبر `/api/export-docx` |
+| `package.json` | `application/json` | ملف إعدادات الحزم v3.2.0 مع `"type": "module"` و`@google/genai` |
 | `install.sh` | `application/x-sh` | سكربت التثبيت التلقائي لنظام Linux / macOS |
 | `install.bat` | `application/x-bat` | سكربت التثبيت التلقائي لنظام Windows |
 

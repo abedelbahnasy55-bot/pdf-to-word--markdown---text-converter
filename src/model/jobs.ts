@@ -1,4 +1,4 @@
-import type { ConversionResult } from '../types';
+import type { ConversionResult, DiagramExtractionMode } from '../types';
 
 export interface ServerJobMeta {
   id: string;
@@ -23,6 +23,7 @@ export interface ServerJobMeta {
   etaSeconds: number | null;
   errorMessage?: string;
   direction: 'auto' | 'rtl' | 'ltr';
+  diagramMode?: DiagramExtractionMode;
   title: string;
 }
 

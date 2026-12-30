@@ -1,5 +1,8 @@
 import type { MicroscopicAuditResult } from './utils/microscopicAuditEngine';
 import type { CleanerAuditReport } from '../shared/textCleanerEngine';
+import type { DiagramExtractionMode } from '../shared/diagramCore';
+
+export type { DiagramExtractionMode };
 
 export interface ConversionOptions {
   /**
@@ -10,6 +13,15 @@ export interface ConversionOptions {
    * CONVERSION_DEFAULTS below.
    */
   quotaOptimization?: 'maximum_savings' | 'balanced' | 'high_fidelity';
+
+  /**
+   * Diagram & scientific illustration extraction mode:
+   * - 'auto' (default): vector SVG reconstruction for geometric/statics/physics diagrams + source crop for organic figures
+   * - 'svg': force crisp vector SVG reconstruction for all figures
+   * - 'crop': precision-crop cleaned figures directly from source pages
+   * - 'off': text-only extraction
+   */
+  diagramMode?: DiagramExtractionMode;
 
   /**
    * Process a page subset. Read at documentConverter.ts and honoured by the chunker.
@@ -40,6 +52,7 @@ export interface ConversionOptions {
  */
 export const CONVERSION_DEFAULTS: ConversionOptions = {
   quotaOptimization: 'maximum_savings',
+  diagramMode: 'auto',
 };
 
 export interface QuranErrorItem {
@@ -117,6 +130,8 @@ export interface ConversionResumeState {
   hasArabic?: boolean;
   hasTables?: boolean;
   hasHandwriting?: boolean;
+  hasDiagrams?: boolean;
+  diagramsCount?: number;
 }
 
 export interface IncompleteSentenceItem {
@@ -235,6 +250,8 @@ export interface ConversionResult {
   hasArabicText?: boolean;
   hasTables?: boolean;
   hasHandwriting?: boolean;
+  hasDiagrams?: boolean;
+  diagramsCount?: number;
   title: string;
   markdown: string;
   plainText: string;

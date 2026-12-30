@@ -7,10 +7,14 @@
       "properties": {
         "salt": {
           "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
           "description": "Random hex salt used for scrypt password hashing."
         },
         "passwordHash": {
           "type": "string",
+          "minLength": 64,
+          "maxLength": 256,
           "description": "Server-generated scrypt password hash in hex."
         },
         "sessionVersion": {
@@ -29,6 +33,8 @@
         "updatedByEmail": {
           "type": "string",
           "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
           "description": "Verified email address of the admin who saved the vault."
         }
       },
@@ -48,6 +54,8 @@
       "properties": {
         "siteControlsJson": {
           "type": "string",
+          "minLength": 2,
+          "maxLength": 32768,
           "description": "JSON-serialized SiteControls object."
         },
         "updatedAt": {
@@ -73,7 +81,9 @@
       "properties": {
         "email": {
           "type": "string",
-          "format": "email"
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
         },
         "role": {
           "type": "string",
@@ -85,6 +95,310 @@
         }
       },
       "required": ["email", "role", "createdAt"]
+    },
+    "StylePreset": {
+      "title": "Designer Style Preset",
+      "description": "Saved Word and Adobe InDesign semantic style kit owned by a signed-in designer.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the preset owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Human-readable preset title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Short designer note describing when to use this preset."
+        },
+        "baseKitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "targetApp": {
+          "type": "string",
+          "enum": ["both", "word", "indesign"]
+        },
+        "pageFormat": {
+          "type": "string",
+          "enum": ["A4", "B5"]
+        },
+        "cleanDirectFormatting": {
+          "type": "boolean"
+        },
+        "overridesJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32768,
+          "description": "Compact JSON of paragraph role typography overrides and custom template mappings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "name",
+        "baseKitId",
+        "targetApp",
+        "pageFormat",
+        "cleanDirectFormatting",
+        "overridesJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceRecord": {
+      "title": "Workspace Document Record",
+      "description": "Compact cloud-synced history metadata for converted, styled, numbered, or compiled documents.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "operation": {
+          "type": "string",
+          "enum": ["convert", "style", "numbering", "compile", "audit"]
+        },
+        "kitId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "pagesCount": {
+          "type": "integer"
+        },
+        "paragraphsCount": {
+          "type": "integer"
+        },
+        "wordsCount": {
+          "type": "integer"
+        },
+        "readinessPercent": {
+          "type": "integer"
+        },
+        "readinessStatus": {
+          "type": "string",
+          "enum": ["ready", "needs_attention", "blocked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "fileName",
+        "operation",
+        "pagesCount",
+        "paragraphsCount",
+        "wordsCount",
+        "readinessPercent",
+        "readinessStatus",
+        "createdAt"
+      ]
+    },
+    "UsageAnalyticsEvent": {
+      "title": "Studio Usage Analytics Event",
+      "description": "Compact telemetry event for real studio quality, speed, and style kit usage charts.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "style_applied",
+            "template_inspected",
+            "publish_audit",
+            "conversion_completed",
+            "delivery_zip_exported",
+            "idml_exported",
+            "batch_idml_exported",
+            "pre_publish_autofix",
+            "book_factory_exported",
+            "print_proof_exported"
+          ]
+        },
+        "kitId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deviceClass": {
+          "type": "string",
+          "enum": ["desktop", "tablet", "mobile"]
+        },
+        "paragraphsCount": {
+          "type": "integer"
+        },
+        "readinessPercent": {
+          "type": "integer"
+        },
+        "durationMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "eventType",
+        "deviceClass",
+        "paragraphsCount",
+        "readinessPercent",
+        "durationMs",
+        "createdAt"
+      ]
+    },
+    "BookProject": {
+      "title": "Book Project",
+      "description": "Persistent book project tracking chapters metadata, style kit settings, and publishing readiness across sessions.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "authorLine": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "kitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "presetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "pageFormat": {
+          "type": "string",
+          "enum": ["A4", "B5"]
+        },
+        "chaptersCount": {
+          "type": "integer"
+        },
+        "chaptersJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16384
+        },
+        "latestVersion": {
+          "type": "integer"
+        },
+        "lastReadinessPercent": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "title",
+        "kitId",
+        "pageFormat",
+        "chaptersCount",
+        "chaptersJson",
+        "latestVersion",
+        "lastReadinessPercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookProjectVersion": {
+      "title": "Book Project Version",
+      "description": "Compact immutable snapshot entry for a Book Project's version history.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "versionNumber": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "kitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "pageFormat": {
+          "type": "string",
+          "enum": ["A4", "B5"]
+        },
+        "chaptersCount": {
+          "type": "integer"
+        },
+        "readinessPercent": {
+          "type": "integer"
+        },
+        "actionKind": {
+          "type": "string",
+          "enum": ["created", "chapters_updated", "style_applied", "book_factory_run", "proof_exported"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "versionNumber",
+        "note",
+        "kitId",
+        "pageFormat",
+        "chaptersCount",
+        "readinessPercent",
+        "actionKind",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -99,6 +413,26 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMember" },
       "description": "RBAC admin registry managed exclusively by the verified owner."
+    },
+    "/style_presets/{presetId}": {
+      "schema": { "$ref": "#/entities/StylePreset" },
+      "description": "Designer Word and InDesign style kits scoped strictly to their owner UID."
+    },
+    "/workspace_records/{recordId}": {
+      "schema": { "$ref": "#/entities/WorkspaceRecord" },
+      "description": "Compact cloud-synced history records scoped to owner UID (and readable by verified admins)."
+    },
+    "/usage_analytics/{eventId}": {
+      "schema": { "$ref": "#/entities/UsageAnalyticsEvent" },
+      "description": "Compact analytics events scoped to owner UID (and readable by verified admins for global dashboards)."
+    },
+    "/book_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/BookProject" },
+      "description": "Persistent book project records scoped strictly to owner UID (and readable by verified admins)."
+    },
+    "/book_projects/{projectId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/BookProjectVersion" },
+      "description": "Immutable compact version snapshots for each book project, scoped strictly to owner UID."
     }
   }
 }

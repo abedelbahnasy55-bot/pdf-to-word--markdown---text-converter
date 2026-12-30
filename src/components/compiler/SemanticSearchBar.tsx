@@ -84,29 +84,29 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
   return (
     <section
       aria-label="البحث الدلالي عبر المصادر"
-      className="bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#232938] rounded-xl overflow-hidden shrink-0"
+      className="bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl overflow-hidden shrink-0"
     >
       {/* Search Bar Form */}
       <form
         onSubmit={onSubmitSearch}
-        className="px-3.5 py-2.5 flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-[#1E2433]"
+        className="px-3.5 py-2.5 flex flex-wrap items-center gap-2 border-b border-[#E5E0D8]/80 dark:border-[#2A2825]"
       >
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#968F83] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={inputRef}
             type="text"
             value={semanticQuery}
             onChange={(e) => onChangeQuery(e.target.value)}
             placeholder="ابحث بالمعنى أو السؤال أو القاعدة النحوية عبر المصادر..."
-            className="w-full pr-9 pl-8 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] bg-[#FBFBF9] dark:bg-[#0B0D12] text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/25 focus:border-blue-600"
+            className="w-full pr-9 pl-8 py-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#111110] text-xs sm:text-sm text-[#171614] dark:text-[#F2EFE9] placeholder:text-[#968F83] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/25 focus:border-[#1B4D3E]/25"
           />
           {semanticQuery && (
             <button
               type="button"
               onClick={onClearSearch}
               aria-label="مسح البحث"
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#968F83] hover:text-[#4C4740] dark:hover:text-[#E5E0D8] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -141,7 +141,7 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
         <button
           type="submit"
           disabled={isSearching || !semanticQuery.trim()}
-          className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          className="px-3.5 py-2 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
         >
           {isSearching ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -155,7 +155,7 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
           type="button"
           onClick={onCloseSearchPanel}
           aria-label="إغلاق لوحة البحث الدلالي"
-          className="p-2 rounded-lg border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-500 dark:text-slate-400 cursor-pointer transition-colors"
+          className="p-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#7C7569] dark:text-[#968F83] cursor-pointer transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
@@ -163,16 +163,16 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
 
       {/* Status / Error / Results */}
       {(isSearching || semanticStatusText || semanticError || semanticResponse) && (
-        <div className="max-h-[340px] overflow-y-auto divide-y divide-slate-100 dark:divide-[#1E2433]">
+        <div className="max-h-[340px] overflow-y-auto divide-y divide-[#EFECE5] dark:divide-[#2A2825]">
           {semanticStatusText && (
-            <div className="px-4 py-2.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 bg-[#FBFBF9] dark:bg-[#0E1118]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400 shrink-0" />
+            <div className="px-4 py-2.5 flex items-center gap-2 text-xs text-[#5E584F] dark:text-[#C5BEB3] bg-[#F6F4EF] dark:bg-[#141311]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1B4D3E] dark:text-[#56A88B] shrink-0" />
               <span>{semanticStatusText}</span>
             </div>
           )}
 
           {semanticError && (
-            <div className="px-4 py-3 flex items-center gap-2 text-xs text-red-700 dark:text-red-300 bg-red-50/70 dark:bg-red-500/10">
+            <div className="px-4 py-3 flex items-center gap-2 text-xs text-[#9F2B1D] dark:text-[#E68A7C] bg-[#FAEEEB] dark:bg-[#2B1714]">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{semanticError}</span>
             </div>
@@ -180,10 +180,10 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
 
           {semanticResponse && !isSearching && (
             <>
-              <div className="px-4 py-2 bg-[#FBFBF9] dark:bg-[#0E1118] flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <div className="px-4 py-2 bg-[#F6F4EF] dark:bg-[#141311] flex items-center justify-between gap-2 text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                 <span>
                   النتائج المطابقة:{' '}
-                  <strong className="text-slate-900 dark:text-slate-100">
+                  <strong className="text-[#171614] dark:text-[#F2EFE9]">
                     {semanticResponse.results.length}
                   </strong>{' '}
                   من أصل {semanticResponse.totalSearched} مقطعاً مفحوصاً
@@ -192,7 +192,7 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
               </div>
 
               {semanticResponse.results.length === 0 ? (
-                <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="px-4 py-8 text-center text-xs text-[#7C7569] dark:text-[#968F83]">
                   لم يُعثر على مقاطع مطابقة لهذا الاستعلام. جرّب صياغة أوسع أو تغيير نوع المقطع إلى «جميع المقاطع».
                 </div>
               ) : (
@@ -201,27 +201,27 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
                   return (
                     <article
                       key={`${hit.sourceId}-${hit.pageNumber}-${idx}`}
-                      className="px-4 py-3 hover:bg-[#FBFBF9] dark:hover:bg-[#151A26] transition-colors space-y-2"
+                      className="px-4 py-3 hover:bg-[#F6F4EF] dark:hover:bg-[#1C1B18] transition-colors space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
-                          <span className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[260px]">
+                          <span className="font-bold text-[#171614] dark:text-[#F2EFE9] truncate max-w-[260px]">
                             {hit.sourceTitle}
                           </span>
-                          <span className="text-slate-300 dark:text-slate-600">/</span>
-                          <span className="text-slate-600 dark:text-slate-300 truncate max-w-[280px]">
+                          <span className="text-[#C5BEB3] dark:text-[#5E584F]">/</span>
+                          <span className="text-[#5E584F] dark:text-[#C5BEB3] truncate max-w-[280px]">
                             {hit.heading}
                           </span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                             ص {hit.pageNumber} · {KIND_LABELS[hit.kind] || hit.kind}
                           </span>
                         </div>
-                        <span className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-400 tabular-nums shrink-0">
+                        <span className="text-[11px] font-mono font-semibold text-[#1B4D3E] dark:text-[#56A88B] tabular-nums shrink-0">
                           تطابق {scorePct}%
                         </span>
                       </div>
 
-                      <div className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed prose prose-sm dark:prose-invert max-w-none line-clamp-4">
+                      <div className="text-xs text-[#4C4740] dark:text-[#E5E0D8] leading-relaxed prose prose-sm dark:prose-invert max-w-none line-clamp-4">
                         <EditorialMarkdownRenderer markdown={hit.snippet} isRtl={true} />
                       </div>
 
@@ -230,7 +230,7 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
                           <button
                             type="button"
                             onClick={() => onAppendHitToDocument(hit)}
-                            className="px-2.5 py-1 rounded-md bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            className="px-2.5 py-1 rounded-md bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                           >
                             <FilePlus2 className="w-3 h-3" />
                             <span>إدراج في المستند</span>
@@ -239,7 +239,7 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
                         <button
                           type="button"
                           onClick={() => onInsertHitIntoPrompt(hit)}
-                          className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-700 dark:text-slate-200 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          className="px-2.5 py-1 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#4C4740] dark:text-[#E5E0D8] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <CornerDownLeft className="w-3 h-3" />
                           <span>إدراج كأمر للمحادثة</span>
@@ -247,7 +247,7 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
                         <button
                           type="button"
                           onClick={() => onCopyHit(hit)}
-                          className="px-2 py-1 rounded-md border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          className="px-2 py-1 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Copy className="w-3 h-3" />
                           <span>نسخ</span>
@@ -255,7 +255,7 @@ export const SemanticSearchBar: React.FC<SemanticSearchBarProps> = ({
                         <button
                           type="button"
                           onClick={() => onInspectHitSource(hit)}
-                          className="px-2 py-1 rounded-md border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          className="px-2 py-1 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <FolderOpen className="w-3 h-3" />
                           <span>فهرس المصدر</span>

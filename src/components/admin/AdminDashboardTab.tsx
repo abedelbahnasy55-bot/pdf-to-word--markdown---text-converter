@@ -77,10 +77,10 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
     [summary, users, logs, windowDays, topUsersSort, isDark]
   );
 
-  const gridStroke = isDark ? '#232938' : '#E2E8F0';
+  const gridStroke = isDark ? '#2A2825' : '#E2E8F0';
   const axisTickColor = isDark ? '#94A3B8' : '#64748B';
   const tooltipBg = isDark ? '#0F131C' : '#FFFFFF';
-  const tooltipBorder = isDark ? '#2A3142' : '#CBD5E1';
+  const tooltipBorder = isDark ? '#2E2C28' : '#CBD5E1';
   const tooltipText = isDark ? '#F1F5F9' : '#0F172A';
 
   const prePublishPages = summary.prePublishPages ?? metrics.prePublishTotalPages;
@@ -95,15 +95,15 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
   return (
     <div className="space-y-5">
       {/* Row 1: Executive KPI Hairline Strip (Single Elevation) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 border border-slate-200 dark:border-[#232938] rounded-xl bg-white dark:bg-[#141720] divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200 dark:divide-[#232938] overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl bg-white dark:bg-[#141720] divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#E5E0D8] dark:divide-[#2A2825] overflow-hidden">
         <div className="p-4">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <div className="text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
             إجمالي الصفحات المنشأة
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+          <div className="text-2xl font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums mt-1">
             {summary.totalPagesConverted.toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+          <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
             <span>قبل النشر: {prePublishPages.toLocaleString('en-US')}</span>
             <span>·</span>
             <span>مباشر: {livePages.toLocaleString('en-US')}</span>
@@ -111,14 +111,14 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
         </div>
 
         <div className="p-4">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <div className="text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
             إجمالي الملفات المحولة
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+          <div className="text-2xl font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums mt-1">
             {summary.totalConversions.toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
-            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+          <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+            <span className="text-[#1B4D3E] dark:text-[#56A88B] font-semibold">
               {metrics.overallSuccessRate !== null ? `${metrics.overallSuccessRate}% نجاح` : '—'}
             </span>
             <span>·</span>
@@ -126,20 +126,20 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
             {summary.failedConversions > 0 && (
               <>
                 <span>·</span>
-                <span className="text-red-600 dark:text-red-400">فشل {summary.failedConversions}</span>
+                <span className="text-[#9F2B1D] dark:text-[#E68A7C]">فشل {summary.failedConversions}</span>
               </>
             )}
           </div>
         </div>
 
         <div className="p-4">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <div className="text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
             إجمالي الكلمات وحجم الملفات
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+          <div className="text-2xl font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums mt-1">
             {totalWords.toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+          <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
             <span>{formatFileSizeCompact(totalBytes)}</span>
             <span>·</span>
             <span>متوسط الزمن: {formatDurationMs(avgDurationMs)}</span>
@@ -147,14 +147,14 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
         </div>
 
         <div className="p-4">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <div className="text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
             المستخدمون والأمان
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1">
+          <div className="text-2xl font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums mt-1">
             {summary.totalUsers.toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
-            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+          <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums mt-1.5 flex items-center gap-2 flex-wrap">
+            <span className="text-[#1B4D3E] dark:text-[#56A88B] font-semibold">
               نشط الآن: {summary.onlineRecentlyCount}
             </span>
             <span>·</span>
@@ -162,7 +162,7 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
             {(summary.blockedIpsCount || 0) > 0 && (
               <>
                 <span>·</span>
-                <span className="text-red-600 dark:text-red-400">
+                <span className="text-[#9F2B1D] dark:text-[#E68A7C]">
                   IP محظور: {summary.blockedIpsCount}
                 </span>
               </>
@@ -171,13 +171,13 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
         </div>
 
         <div className="p-4">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <div className="text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
             صحة الخادم والتخزين
           </div>
-          <div className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-1.5">
+          <div className="text-base font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums mt-1.5">
             {systemHealth ? formatUptimeAr(systemHealth.uptimeSeconds) : 'مستقر'}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1.5 flex items-center gap-2 flex-wrap" dir="ltr">
+          <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums mt-1.5 flex items-center gap-2 flex-wrap" dir="ltr">
             {systemHealth ? (
               <>
                 <span>RSS {systemHealth.memoryRssMb} MB</span>
@@ -192,22 +192,22 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
       </div>
 
       {/* Row 2: Pre-Publish Converted Documents Archive Summary */}
-      <section className="bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#232938] flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <section className="bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E5E0D8] dark:border-[#2A2825] flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
-              <Archive className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <Archive className="w-4 h-4 text-[#1B4D3E] dark:text-[#56A88B] shrink-0" />
+              <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
                 سجل مستندات ما قبل النشر (الأرشيف المدمج)
               </h2>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="text-xs text-[#7C7569] dark:text-[#968F83] tabular-nums">
               {prePublishCount} مستند مُحوّل قبل النشر بإجمالي{' '}
-              <strong className="text-slate-900 dark:text-slate-100">
+              <strong className="text-[#171614] dark:text-[#F2EFE9]">
                 {prePublishPages.toLocaleString('en-US')} صفحة
               </strong>{' '}
               و{' '}
-              <strong className="text-slate-900 dark:text-slate-100">
+              <strong className="text-[#171614] dark:text-[#F2EFE9]">
                 {prePublishWords.toLocaleString('en-US')} كلمة
               </strong>{' '}
               ({formatFileSizeCompact(metrics.prePublishTotalBytes)}) — متاح دائماً بعد النشر السحابي دون فقدان.
@@ -219,7 +219,7 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
               type="button"
               onClick={() => void onSyncPrePublish()}
               disabled={isSyncingPrePublish}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] hover:bg-slate-100 dark:hover:bg-[#1B202C] text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] hover:bg-[#EFECE5] dark:hover:bg-[#1C1B18] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingPrePublish ? 'animate-spin' : ''}`} />
               <span>التحقق والمزامنة</span>
@@ -227,7 +227,7 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
             <button
               type="button"
               onClick={onOpenPrePublishArchive}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[#171614] dark:bg-[#EFECE5] text-white dark:text-[#171614] hover:bg-[#2E2B27] dark:hover:bg-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <span>عرض الأرشيف الكامل</span>
               <ArrowUpLeft className="w-3.5 h-3.5" />
@@ -236,13 +236,13 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
         </div>
 
         {metrics.prePublishLogs.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="p-6 text-center text-xs text-[#7C7569] dark:text-[#968F83]">
             لا توجد سجلات قبل النشر محمّلة حالياً. اضغط «التحقق والمزامنة» لاستعادة أرشيف ما قبل النشر فوراً.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-[#FBFBF9] dark:bg-[#0E1118] border-b border-slate-200 dark:border-[#232938] text-slate-500 dark:text-slate-400">
+              <thead className="bg-[#F6F4EF] dark:bg-[#141311] border-b border-[#E5E0D8] dark:border-[#2A2825] text-[#7C7569] dark:text-[#968F83]">
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">#</th>
                   <th className="py-2.5 px-4 font-semibold">اسم المستند</th>
@@ -253,29 +253,29 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                   <th className="py-2.5 px-4 font-semibold">المسار</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1F2533]">
+              <tbody className="divide-y divide-[#EFECE5] dark:divide-[#1F2533]">
                 {metrics.prePublishLogs.slice(0, 8).map((doc, idx) => (
                   <tr
                     key={doc.id}
-                    className="hover:bg-slate-50/70 dark:hover:bg-[#191E2B] transition-colors"
+                    className="hover:bg-[#FAF8F4]/70 dark:hover:bg-[#191E2B] transition-colors"
                   >
-                    <td className="py-2.5 px-4 text-slate-400 tabular-nums">{idx + 1}</td>
-                    <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-200 max-w-[300px] truncate" title={doc.fileName}>
+                    <td className="py-2.5 px-4 text-[#968F83] tabular-nums">{idx + 1}</td>
+                    <td className="py-2.5 px-4 font-semibold text-[#2E2B27] dark:text-[#E5E0D8] max-w-[300px] truncate" title={doc.fileName}>
                       {doc.fileName}
                     </td>
-                    <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                    <td className="py-2.5 px-4 font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums">
                       {doc.pagesCount.toLocaleString('en-US')}
                     </td>
-                    <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 tabular-nums">
+                    <td className="py-2.5 px-4 text-[#4C4740] dark:text-[#C5BEB3] tabular-nums">
                       {doc.wordsCount.toLocaleString('en-US')}
                     </td>
-                    <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 tabular-nums" dir="ltr">
+                    <td className="py-2.5 px-4 text-[#5E584F] dark:text-[#968F83] tabular-nums" dir="ltr">
                       {formatFileSizeCompact(doc.fileSize)}
                     </td>
-                    <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 tabular-nums">
+                    <td className="py-2.5 px-4 text-[#5E584F] dark:text-[#968F83] tabular-nums">
                       {formatDurationMs(doc.durationMs)}
                     </td>
-                    <td className="py-2.5 px-4 text-slate-500 dark:text-slate-400">
+                    <td className="py-2.5 px-4 text-[#7C7569] dark:text-[#968F83]">
                       {getOperationLabelAr(doc.operation, doc.extractionMethod)}
                     </td>
                   </tr>
@@ -283,12 +283,12 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
               </tbody>
               {metrics.prePublishLogs.length > 8 && (
                 <tfoot>
-                  <tr className="bg-[#FBFBF9] dark:bg-[#0E1118] border-t border-slate-200 dark:border-[#232938]">
+                  <tr className="bg-[#F6F4EF] dark:bg-[#141311] border-t border-[#E5E0D8] dark:border-[#2A2825]">
                     <td colSpan={7} className="py-2 px-4 text-center">
                       <button
                         type="button"
                         onClick={onOpenPrePublishArchive}
-                        className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-[#1B4D3E] dark:text-[#56A88B] hover:underline cursor-pointer"
                       >
                         عرض جميع مستندات ما قبل النشر ({metrics.prePublishLogs.length} ملف — {prePublishPages.toLocaleString('en-US')} صفحة)
                       </button>
@@ -302,13 +302,13 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
       </section>
 
       {/* Row 3: Daily Activity Chart */}
-      <section className="p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+      <section className="p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
               النشاط اليومي خلال آخر {windowDays} يوماً
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+            <p className="text-xs text-[#7C7569] dark:text-[#968F83] mt-0.5 tabular-nums">
               {metrics.windowTotalConversions.toLocaleString('en-US')} عملية ·{' '}
               {metrics.windowTotalPages.toLocaleString('en-US')} صفحة مكتملة · اليوم:{' '}
               {summary.todayConversions} تحويل ({summary.todayPages} صفحة) · إجمالي مباشر:{' '}
@@ -317,7 +317,7 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] p-0.5 rounded-lg text-[11px] font-semibold">
+            <div className="flex items-center border border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] p-0.5 rounded-lg text-[11px] font-semibold">
               {(
                 [
                   { id: 'conversions', label: 'التحويلات' },
@@ -331,8 +331,8 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                   onClick={() => setDailyMode(m.id)}
                   className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                     dailyMode === m.id
-                      ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      ? 'bg-white dark:bg-[#2A2825] text-[#171614] dark:text-[#F2EFE9]'
+                      : 'text-[#7C7569] dark:text-[#968F83] hover:text-[#2E2B27] dark:hover:text-[#E5E0D8]'
                   }`}
                 >
                   {m.label}
@@ -340,7 +340,7 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] p-0.5 rounded-lg text-[11px] font-semibold">
+            <div className="flex items-center border border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] p-0.5 rounded-lg text-[11px] font-semibold">
               {([7, 14, 30] as const).map((days) => (
                 <button
                   key={days}
@@ -348,8 +348,8 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                   onClick={() => setWindowDays(days)}
                   className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors tabular-nums ${
                     windowDays === days
-                      ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      ? 'bg-white dark:bg-[#2A2825] text-[#171614] dark:text-[#F2EFE9]'
+                      : 'text-[#7C7569] dark:text-[#968F83] hover:text-[#2E2B27] dark:hover:text-[#E5E0D8]'
                   }`}
                 >
                   {days} يوم
@@ -456,25 +456,25 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
 
       {/* Row 4: Top Users + Outcome Donut & Extraction Methods */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section className="lg:col-span-7 p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+        <section className="lg:col-span-7 p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
                 الأكثر نشاطاً وإنتاجية
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[#7C7569] dark:text-[#968F83] mt-0.5">
                 اضغط على أي مستخدم لفتح ملف صلاحياته وحدوده مباشرة
               </p>
             </div>
 
-            <div className="flex items-center border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] p-0.5 rounded-lg text-[11px] font-semibold">
+            <div className="flex items-center border border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] p-0.5 rounded-lg text-[11px] font-semibold">
               <button
                 type="button"
                 onClick={() => setTopUsersSort('pages')}
                 className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                   topUsersSort === 'pages'
-                    ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'bg-white dark:bg-[#2A2825] text-[#171614] dark:text-[#F2EFE9]'
+                    : 'text-[#7C7569] dark:text-[#968F83]'
                 }`}
               >
                 حسب الصفحات
@@ -484,8 +484,8 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                 onClick={() => setTopUsersSort('conversions')}
                 className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
                   topUsersSort === 'conversions'
-                    ? 'bg-white dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'bg-white dark:bg-[#2A2825] text-[#171614] dark:text-[#F2EFE9]'
+                    : 'text-[#7C7569] dark:text-[#968F83]'
                 }`}
               >
                 حسب الملفات
@@ -494,7 +494,7 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
           </div>
 
           {metrics.topUsers.length === 0 ? (
-            <div className="h-[240px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#232938] rounded-lg">
+            <div className="h-[240px] flex items-center justify-center text-xs text-[#7C7569] dark:text-[#968F83] border border-dashed border-[#E5E0D8] dark:border-[#2A2825] rounded-lg">
               لا توجد عمليات مسجلة بعد لعرض ترتيب المستخدمين.
             </div>
           ) : (
@@ -543,32 +543,32 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                 </ResponsiveContainer>
               </div>
 
-              <div className="divide-y divide-slate-100 dark:divide-[#1F2533] border-t border-slate-100 dark:border-[#1F2533] pt-2">
+              <div className="divide-y divide-[#EFECE5] dark:divide-[#1F2533] border-t border-[#EFECE5] dark:border-[#1F2533] pt-2">
                 {metrics.topUsers.slice(0, 5).map((u, idx) => (
                   <button
                     key={u.clientId}
                     type="button"
                     onClick={() => onSelectUser(u.clientId)}
-                    className="w-full py-2 px-1 flex items-center justify-between gap-2 text-right hover:bg-slate-50 dark:hover:bg-[#191E2B] transition-colors cursor-pointer"
+                    className="w-full py-2 px-1 flex items-center justify-between gap-2 text-right hover:bg-[#FAF8F4] dark:hover:bg-[#191E2B] transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-[11px] font-bold text-slate-400 tabular-nums w-4">
+                      <span className="text-[11px] font-bold text-[#968F83] tabular-nums w-4">
                         {idx + 1}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <div className="text-xs font-semibold text-[#171614] dark:text-[#F2EFE9] truncate">
                           {u.fullName}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] truncate">
                           {u.deviceLabel}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 text-[11px] font-semibold tabular-nums shrink-0">
-                      <span className="text-emerald-700 dark:text-emerald-400">
+                      <span className="text-[#1B4D3E] dark:text-[#56A88B]">
                         {u.pages.toLocaleString('en-US')} صفحة
                       </span>
-                      <span className="text-slate-600 dark:text-slate-300">
+                      <span className="text-[#5E584F] dark:text-[#C5BEB3]">
                         {u.total} تحويل
                       </span>
                     </div>
@@ -579,25 +579,25 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
           )}
         </section>
 
-        <section className="lg:col-span-5 p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+        <section className="lg:col-span-5 p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
                 جودة التنفيذ ومسارات الاستخراج
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+              <p className="text-xs text-[#7C7569] dark:text-[#968F83] mt-0.5 tabular-nums">
                 متوسط {metrics.avgPagesPerCompleted} صفحة لكل مستند مكتمل
               </p>
             </div>
             {metrics.overallSuccessRate !== null && (
-              <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              <span className="text-sm font-bold text-[#1B4D3E] dark:text-[#56A88B] tabular-nums">
                 {metrics.overallSuccessRate}%
               </span>
             )}
           </div>
 
           {metrics.outcomeSlices.length === 0 ? (
-            <div className="h-[180px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#232938] rounded-lg">
+            <div className="h-[180px] flex items-center justify-center text-xs text-[#7C7569] dark:text-[#968F83] border border-dashed border-[#E5E0D8] dark:border-[#2A2825] rounded-lg">
               لا توجد عمليات مسجلة بعد.
             </div>
           ) : (
@@ -645,11 +645,11 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                         className="w-2.5 h-2.5 rounded-xs shrink-0"
                         style={{ backgroundColor: slice.color }}
                       />
-                      <span className="text-slate-700 dark:text-slate-300 truncate">
+                      <span className="text-[#4C4740] dark:text-[#C5BEB3] truncate">
                         {slice.name}
                       </span>
                     </div>
-                    <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+                    <span className="font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums shrink-0">
                       {slice.value} ({slice.percentage}%)
                     </span>
                   </div>
@@ -659,23 +659,23 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
           )}
 
           {metrics.extractionMethods.length > 0 && (
-            <div className="pt-3 border-t border-slate-200 dark:border-[#232938] space-y-2.5">
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+            <div className="pt-3 border-t border-[#E5E0D8] dark:border-[#2A2825] space-y-2.5">
+              <div className="text-[11px] font-bold text-[#5E584F] dark:text-[#C5BEB3]">
                 توزيع محركات الاستخراج
               </div>
               {metrics.extractionMethods.map((m) => (
                 <div key={m.key} className="space-y-1">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    <span className="font-semibold text-[#4C4740] dark:text-[#E5E0D8]">
                       {m.label}
                     </span>
-                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-[#7C7569] dark:text-[#968F83] tabular-nums">
                       {m.count} ملف · {m.pages.toLocaleString('en-US')} صفحة ({m.percentage}%)
                     </span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-100 dark:bg-[#0E1118] overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-[#EFECE5] dark:bg-[#141311] overflow-hidden">
                     <div
-                      className="h-full bg-blue-600 dark:bg-blue-500 rounded-full"
+                      className="h-full bg-[#1B4D3E] dark:bg-[#56A88B] rounded-full"
                       style={{ width: `${Math.max(4, m.percentage)}%` }}
                     />
                   </div>

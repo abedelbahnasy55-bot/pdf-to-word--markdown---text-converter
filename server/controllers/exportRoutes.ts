@@ -9,6 +9,7 @@ import {
   sanitizeCustomNumberingBlueprint,
 } from "../../shared/docxNumberingRulesCore.js";
 import { logServerError, sanitizeMarkdownOutput } from "../utils/errorLogger.js";
+import { rasterizeSvgToPngServer } from "../services/diagramService.js";
 
 const MAX_EXPORT_MARKDOWN_CHARS = 12_000_000;
 
@@ -67,7 +68,7 @@ export function registerExportRoutes(app: Express): void {
           englishSizePt,
           numberingMode: numberingMode === "strip_all" ? "strip_all" : "preserve_source",
         },
-        { docx, JSZip }
+        { docx, JSZip, svgToPng: rasterizeSvgToPngServer }
       );
 
       const safeBase = (typeof title === "string" && title.trim() ? title.trim().slice(0, 120) : "document")

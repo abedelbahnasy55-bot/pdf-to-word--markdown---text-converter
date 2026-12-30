@@ -18,14 +18,21 @@ echo "✓ تم التحقق من Node.js: $NODE_VERSION"
 echo "⏳ جاري تثبيت الحزم المطلوبة (docx, jszip, pdf-lib, pdf-parse, @google/genai)..."
 npm install --no-audit --no-fund
 
+if [ -f "./setup-opencode.mjs" ]; then
+  node ./setup-opencode.mjs --if-exists || true
+fi
+
 echo ""
 echo "🎉 تم التثبيت بنجاح!"
 echo ""
 echo "طرق الاستخدام:"
-echo "1. تشغيل تحويل دفعة كتب عبر التيرمينال:"
+echo "1. ربط تلقائي كامل مع OpenCode (بدون أي مفتاح API — يتصل بالموقع مباشرة):"
+echo "   node setup-opencode.mjs"
+echo ""
+echo "2. تشغيل تحويل دفعة كتب عبر التيرمينال:"
 echo "   node batch-runner.js --input=\"/path/to/books\" --output=\"./converted\" --bundle-size=15"
 echo ""
-echo "2. ربط خادم MCP مع OpenCode / Claude Desktop / Cursor:"
+echo "3. ربط خادم MCP مع Claude Desktop / Cursor:"
 echo "   Command: node"
 echo "   Args: [\"$(pwd)/mcp-server.js\"]"
 echo ""

@@ -142,25 +142,25 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
       }}
       className={`relative bg-white dark:bg-[#141720] border rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 animate-fadeIn transition-colors ${
         isBatchDragOver
-          ? 'border-blue-500 ring-4 ring-blue-500/20 bg-blue-50/20 dark:bg-blue-500/10'
-          : 'border-slate-200 dark:border-[#232938]'
+          ? 'border-[#1B4D3E]/25 ring-4 ring-[#1B4D3E]/20 bg-[#1B4D3E]/20 dark:bg-[#56A88B]/10'
+          : 'border-[#E5E0D8] dark:border-[#2A2825]'
       }`}
     >
       {/* Drag over overlay */}
       {isBatchDragOver && (
-        <div className="absolute inset-0 bg-blue-600/90 text-white rounded-2xl z-30 flex flex-col items-center justify-center gap-2 backdrop-blur-2xs animate-fadeIn pointer-events-none">
-          <UploadCloud className="w-12 h-12 text-white" />
-          <h4 className="text-base sm:text-lg font-black">أفلت الملفات هنا لإضافتها للمعالجة</h4>
-          <p className="text-xs text-blue-100 font-medium">سيتم إدراجها فوراً وتحويلها بالتتابع</p>
+        <div className="absolute inset-0 bg-[#1B4D3E]/95 text-[#F6F4EF] rounded-2xl z-30 flex flex-col items-center justify-center gap-2 backdrop-blur-2xs animate-fadeIn pointer-events-none">
+          <UploadCloud className="w-12 h-12 text-[#F6F4EF]" strokeWidth={1.5} />
+          <h4 className="text-base sm:text-lg font-bold">أفلت الملفات هنا لإضافتها للمعالجة</h4>
+          <p className="text-xs text-[#E7F0EC] font-medium">سيتم إدراجها فوراً وتحويلها بالتتابع</p>
         </div>
       )}
 
       {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#232938]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EFECE5] dark:border-[#2A2825]">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             {isBatchRunning ? (
-              <span className="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 text-xs font-bold flex items-center gap-1.5 tabular-nums">
+              <span className="px-2.5 py-1 rounded-lg bg-[#1B4D3E]/8 dark:bg-[#56A88B]/20 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-bold flex items-center gap-1.5 tabular-nums">
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 <span>
                   جاري التحويل (
@@ -171,21 +171,21 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                 </span>
               </span>
             ) : (isBatchFinished || (batchDoneCount === batchTotalCount && batchTotalCount > 0)) ? (
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="px-2.5 py-1 rounded-lg bg-[#1B4D3E]/8 dark:bg-[#56A88B]/20 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-bold flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#1B4D3E] dark:text-[#56A88B]" />
                 <span>اكتملت معالجة كافة الكتب بنجاح</span>
               </span>
             ) : (
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1B202C] text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center gap-1.5 tabular-nums">
-                <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span className="px-2.5 py-1 rounded-lg bg-[#EFECE5] dark:bg-[#1C1B18] text-[#4C4740] dark:text-[#C5BEB3] text-xs font-bold flex items-center gap-1.5 tabular-nums">
+                <Layers className="w-3.5 h-3.5 text-[#1B4D3E] dark:text-[#56A88B]" />
                 <span>دفعة الكتب المحفوظة ({batchTotalCount})</span>
               </span>
             )}
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold tabular-nums">
+            <span className="text-xs text-[#7C7569] dark:text-[#968F83] font-semibold tabular-nums">
               {batchDoneCount} من {batchTotalCount} مكتمل • {batchUndownloadedCount} لم يُحمَّل بعد
             </span>
           </div>
-          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+          <h3 className="text-base sm:text-lg font-extrabold text-[#171614] dark:text-[#F2EFE9] mt-1">
             {isBatchRunning ? 'المعالجة جارية بالتتابع...' : 'ملفات وكتب Word الجاهزة للتحميل والتفريغ'}
           </h3>
         </div>
@@ -193,7 +193,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           <label
             htmlFor="batch-auto-retry"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-[#1B202C] hover:bg-slate-100 dark:hover:bg-[#232938] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] cursor-pointer select-none transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#4C4740] dark:text-[#C5BEB3] bg-[#FAF8F4] dark:bg-[#1C1B18] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825] px-3 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] cursor-pointer select-none transition-colors"
             title="إعادة إدراج الملفات المتعثرة تلقائياً"
           >
             <input
@@ -201,7 +201,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               id="batch-auto-retry"
               checked={autoRetryBatch}
               onChange={(e) => onChangeAutoRetry(e.target.checked)}
-              className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 accent-blue-600 cursor-pointer"
+              className="w-4 h-4 rounded text-[#1B4D3E] focus:ring-[#1B4D3E]/35 border-[#DDD7CD] accent-[#1B4D3E] cursor-pointer"
             />
             <span>إعادة المحاولة التلقائية</span>
           </label>
@@ -210,7 +210,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             <button
               type="button"
               onClick={onStopBatch}
-              className="px-4 py-2 bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 text-red-600 dark:text-red-300 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 border border-red-200 dark:border-red-500/30 cursor-pointer"
+              className="px-4 py-2 bg-[#FAEEEB] dark:bg-[#2B1714] hover:bg-[#FAEEEB] dark:hover:bg-[#3A1F1A] text-[#9F2B1D] dark:text-[#E68A7C] text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 border border-[#E5B8AE] dark:border-[#5C2921] cursor-pointer"
             >
               <StopCircle className="w-4 h-4" />
               <span>إلغاء المعالجة</span>
@@ -219,7 +219,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             <button
               type="button"
               onClick={onResetBatch}
-              className="px-4 py-2 bg-slate-100 dark:bg-[#1B202C] hover:bg-slate-200 dark:hover:bg-[#232938] text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 bg-[#EFECE5] dark:bg-[#1C1B18] hover:bg-[#E5E0D8] dark:hover:bg-[#2A2825] text-[#4C4740] dark:text-[#E5E0D8] text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               title="بدء دفعة جديدة وتفريغ الطابور الحالي"
             >
               <Plus className="w-4 h-4" />
@@ -231,9 +231,9 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
 
       {/* Newly Added Files Toast Banner */}
       {justAddedCount && (
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-bold rounded-xl flex items-center justify-between gap-2 animate-fadeIn">
+        <div className="p-3 bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-bold rounded-xl flex items-center justify-between gap-2 animate-fadeIn">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#1B4D3E] dark:text-[#56A88B] shrink-0" />
             <span>
               تمت إضافة {justAddedCount} {justAddedCount === 1 ? 'ملف جديد' : justAddedCount === 2 ? 'ملفان جديدان' : 'ملفات جديدة'} إلى طابور التحويل بنجاح!
             </span>
@@ -242,7 +242,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             type="button"
             onClick={onDismissJustAdded}
             aria-label="إغلاق التنبيه"
-            className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 p-1 cursor-pointer"
+            className="text-[#1B4D3E] dark:text-[#56A88B] hover:text-[#1B4D3E] p-1 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -263,12 +263,12 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
 
       {/* Scenario 1: Download Completed So Far */}
       {isBatchRunning && batchDoneCount > 0 && (
-        <div className="bg-slate-100 dark:bg-[#171B26] border border-slate-200 dark:border-[#232938] rounded-xl p-4 sm:p-5 flex flex-col md:flex-row items-center justify-between gap-4 animate-fadeIn">
+        <div className="bg-[#EFECE5] dark:bg-[#171B26] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl p-4 sm:p-5 flex flex-col md:flex-row items-center justify-between gap-4 animate-fadeIn">
           <div className="space-y-1 text-center md:text-right">
-            <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 tabular-nums">
+            <span className="font-bold text-sm sm:text-base text-[#171614] dark:text-[#F2EFE9] tabular-nums">
               أُنجز {batchDoneCount} من أصل {batchTotalCount} ملف
             </span>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#7C7569] dark:text-[#968F83]">
               يمكنك تحميل الجزء المُنجز الآن كملف ZIP دون إيقاف المعالجة.
             </p>
           </div>
@@ -278,7 +278,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               type="button"
               id="btn-download-completed-so-far"
               onClick={onDownloadCompletedSoFar}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-lg shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2 bg-[#1B4D3E] hover:bg-[#153D31] text-white font-bold text-xs sm:text-sm rounded-lg shadow-xs transition-all flex items-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4 text-white" />
               <span>تحميل المنجز حتى الآن ({batchDoneCount}) (.ZIP)</span>
@@ -287,9 +287,9 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             <button
               type="button"
               onClick={onExportRemainingManifest}
-              className="px-3.5 py-2 bg-white dark:bg-[#1B202C] hover:bg-slate-50 dark:hover:bg-[#232938] text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-lg border border-slate-200 dark:border-[#2A3142] flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-3.5 py-2 bg-white dark:bg-[#1C1B18] hover:bg-[#FAF8F4] dark:hover:bg-[#2A2825] text-[#4C4740] dark:text-[#E5E0D8] font-semibold text-xs rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] flex items-center gap-1.5 transition-all cursor-pointer"
             >
-              <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <FileText className="w-3.5 h-3.5 text-[#7C7569] dark:text-[#968F83]" />
               <span>كشف المتبقي ({batchRemainingCount})</span>
             </button>
           </div>
@@ -298,31 +298,31 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
 
       {/* Scenario 2: Download Station */}
       {!isBatchRunning && batchDoneCount > 0 && (
-        <div className="bg-slate-50 dark:bg-[#171B26] border border-slate-200 dark:border-[#232938] rounded-xl p-4 sm:p-5 space-y-4 animate-fadeIn">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#232938]">
+        <div className="bg-[#FAF8F4] dark:bg-[#171B26] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl p-4 sm:p-5 space-y-4 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E5E0D8] dark:border-[#2A2825]">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">
+                <h4 className="font-bold text-sm sm:text-base text-[#171614] dark:text-[#F2EFE9]">
                   تحميل الملفات المكتملة
                 </h4>
-                <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-[#232938] text-slate-700 dark:text-slate-300 text-xs font-semibold tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-[#E5E0D8] dark:bg-[#2A2825] text-[#4C4740] dark:text-[#C5BEB3] text-xs font-semibold tabular-nums">
                   {batchDoneCount} مكتمل
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#7C7569] dark:text-[#968F83]">
                 اختر تحميل ما لم يتم تحميله بعد، أو تحميل المجلد كاملاً.
               </p>
             </div>
 
-            <div className="flex items-center gap-2 bg-white dark:bg-[#141720] p-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] text-xs self-start sm:self-auto">
+            <div className="flex items-center gap-2 bg-white dark:bg-[#141720] p-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] text-xs self-start sm:self-auto">
               <label className="flex items-center gap-2 cursor-pointer select-none px-2 py-1 rounded">
                 <input
                   type="checkbox"
                   checked={zipIncludeSources}
                   onChange={(e) => onChangeZipIncludeSources(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded text-blue-600 accent-blue-600 cursor-pointer"
+                  className="w-3.5 h-3.5 rounded text-[#1B4D3E] accent-[#1B4D3E] cursor-pointer"
                 />
-                <span className="text-slate-700 dark:text-slate-300 font-medium">
+                <span className="text-[#4C4740] dark:text-[#C5BEB3] font-medium">
                   تضمين Markdown ونصوص Text في الـ ZIP
                 </span>
               </label>
@@ -337,19 +337,19 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               disabled={batchUndownloadedCount === 0}
               className={`p-3.5 rounded-xl font-bold text-xs sm:text-sm flex flex-col justify-between gap-2 transition-all text-right border ${
                 batchUndownloadedCount > 0
-                  ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 cursor-pointer shadow-xs'
-                  : 'bg-slate-100 dark:bg-[#141720] text-slate-400 dark:text-slate-600 border-slate-200 dark:border-[#232938] cursor-not-allowed'
+                  ? 'bg-[#1B4D3E] hover:bg-[#153D31] text-white border-[#1B4D3E]/25 cursor-pointer shadow-xs'
+                  : 'bg-[#EFECE5] dark:bg-[#141720] text-[#968F83] dark:text-[#5E584F] border-[#E5E0D8] dark:border-[#2A2825] cursor-not-allowed'
               }`}
             >
               <div className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-2">
-                  <ArrowDownToLine className={`w-4 h-4 ${batchUndownloadedCount > 0 ? 'text-white' : 'text-slate-400 dark:text-slate-600'}`} />
+                  <ArrowDownToLine className={`w-4 h-4 ${batchUndownloadedCount > 0 ? 'text-white' : 'text-[#968F83] dark:text-[#5E584F]'}`} />
                   <span className="font-bold text-sm">
                     تحميل الجزء الباقي (الذي لم يُحمَّل بعد)
                   </span>
                 </div>
                 <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold tabular-nums ${
-                  batchUndownloadedCount > 0 ? 'bg-white text-blue-700' : 'bg-slate-200 dark:bg-[#232938] text-slate-500'
+                  batchUndownloadedCount > 0 ? 'bg-white text-[#1B4D3E]' : 'bg-[#E5E0D8] dark:bg-[#2A2825] text-[#7C7569]'
                 }`}>
                   {batchUndownloadedCount} ملف
                 </span>
@@ -366,16 +366,16 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               id="btn-download-master-archive-zip"
               onClick={onDownloadFullBatchZip}
               disabled={batchDoneCount === 0}
-              className="p-3.5 rounded-xl bg-slate-800 dark:bg-[#1E2433] hover:bg-slate-900 dark:hover:bg-[#262E42] text-white font-bold text-xs sm:text-sm flex flex-col justify-between gap-2 transition-all text-right border border-slate-800 dark:border-[#2E364D] cursor-pointer shadow-xs"
+              className="p-3.5 rounded-xl bg-[#2E2B27] dark:bg-[#2A2825] hover:bg-[#171614] dark:hover:bg-[#262E42] text-white font-bold text-xs sm:text-sm flex flex-col justify-between gap-2 transition-all text-right border border-[#2A2825] dark:border-[#2E364D] cursor-pointer shadow-xs"
             >
               <div className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-2">
-                  <FolderDown className="w-4 h-4 text-slate-300" />
+                  <FolderDown className="w-4 h-4 text-[#C5BEB3]" />
                   <span className="font-bold text-sm">
                     تحميل الكل ZIP (كافة الملفات)
                   </span>
                 </div>
-                <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-slate-700 text-white tabular-nums">
+                <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#4C4740] text-white tabular-nums">
                   {batchDoneCount} ملف
                 </span>
               </div>
@@ -386,9 +386,9 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
           </div>
 
           {(batchPendingCount > 0 || batchErrorCount > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-200 dark:border-[#232938] text-xs">
-              <div className="text-slate-600 dark:text-slate-400 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#E5E0D8] dark:border-[#2A2825] text-xs">
+              <div className="text-[#5E584F] dark:text-[#968F83] flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#7A541C] dark:text-[#E8C98A] shrink-0" />
                 <span>
                   يوجد {batchPendingCount > 0 ? `${batchPendingCount} في قائمة الانتظار` : ''}
                   {batchPendingCount > 0 && batchErrorCount > 0 ? ' و ' : ''}
@@ -401,7 +401,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                   <button
                     type="button"
                     onClick={onResumeRemainingBatch}
-                    className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-3.5 py-1.5 bg-[#1B4D3E] hover:bg-[#153D31] text-white font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>استئناف تحويل الملفات المتبقية ({batchPendingCount})</span>
@@ -411,7 +411,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                   <button
                     type="button"
                     onClick={onRetryAllFailed}
-                    className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-3.5 py-1.5 bg-[#7A541C] hover:bg-[#7A541C] text-white font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>إعادة محاولة المتعثرة ({batchErrorCount})</span>
@@ -420,9 +420,9 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                 <button
                   type="button"
                   onClick={onExportRemainingManifest}
-                  className="px-3 py-1.5 bg-white dark:bg-[#1B202C] hover:bg-slate-100 dark:hover:bg-[#232938] text-slate-700 dark:text-slate-200 font-medium rounded-lg border border-slate-200 dark:border-[#2A3142] transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 bg-white dark:bg-[#1C1B18] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825] text-[#4C4740] dark:text-[#E5E0D8] font-medium rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] transition-all flex items-center gap-1.5 cursor-pointer"
                 >
-                  <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <FileText className="w-3.5 h-3.5 text-[#7C7569] dark:text-[#968F83]" />
                   <span>كشف الملفات المتبقية</span>
                 </button>
               </div>
@@ -443,24 +443,24 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             addMoreFilesInputRef.current?.click();
           }
         }}
-        className="p-4 rounded-xl border-2 border-dashed border-blue-200 dark:border-blue-500/30 hover:border-blue-400 bg-blue-50/40 dark:bg-blue-500/5 hover:bg-blue-50/80 dark:hover:bg-blue-500/10 transition-all flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="p-4 rounded-xl border-2 border-dashed border-[#1B4D3E]/25 dark:border-[#56A88B]/30 hover:border-[#1B4D3E]/25 bg-[#1B4D3E]/40 dark:bg-[#56A88B]/5 hover:bg-[#1B4D3E]/10 dark:hover:bg-[#1B4D3E]/10 transition-all flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D3E]/35"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-blue-600 group-hover:bg-blue-700 text-white flex items-center justify-center shrink-0 transition-colors">
+          <div className="w-9 h-9 rounded-lg bg-[#1B4D3E] group-hover:bg-[#153D31] text-white flex items-center justify-center shrink-0 transition-colors">
             <Plus className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100">
+            <h4 className="text-xs sm:text-sm font-extrabold text-[#171614] dark:text-[#F2EFE9]">
               + إضافة ملفات أخرى للتحويل المستمر في الخلفية
             </h4>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
               اسحب وأفلت ملفات PDF أو Word أو صوراً — تُرفع وتُعالج تلقائياً مع متابعة التقدم حتى إذا أغلقت المتصفح
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
-          <span className="px-3.5 py-2 bg-white dark:bg-[#1B202C] group-hover:bg-blue-600 text-blue-700 dark:text-blue-300 group-hover:text-white border border-blue-200 dark:border-[#2A3142] group-hover:border-blue-600 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5">
+          <span className="px-3.5 py-2 bg-white dark:bg-[#1C1B18] group-hover:bg-[#1B4D3E] text-[#1B4D3E] dark:text-[#56A88B] group-hover:text-white border border-[#1B4D3E]/25 dark:border-[#2E2C28] group-hover:border-[#1B4D3E]/25 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5">
             <UploadCloud className="w-3.5 h-3.5" />
             <span>اختيار ملفات إضافية</span>
           </span>
@@ -488,8 +488,8 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             onClick={() => onChangeFilterTab('all')}
             className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
               batchFilterTab === 'all'
-                ? 'bg-blue-600 text-white'
-                : 'bg-slate-100 dark:bg-[#1B202C] hover:bg-slate-200 dark:hover:bg-[#232938] text-slate-700 dark:text-slate-300'
+                ? 'bg-[#1B4D3E] text-white'
+                : 'bg-[#EFECE5] dark:bg-[#1C1B18] hover:bg-[#E5E0D8] dark:hover:bg-[#2A2825] text-[#4C4740] dark:text-[#C5BEB3]'
             }`}
           >
             الكل ({batchTotalCount})
@@ -499,8 +499,8 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             onClick={() => onChangeFilterTab('done')}
             className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
               batchFilterTab === 'done'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300'
+                ? 'bg-[#1B4D3E] text-white'
+                : 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 hover:bg-[#1B4D3E]/8 text-[#1B4D3E] dark:text-[#56A88B]'
             }`}
           >
             المكتملة ({batchDoneCount})
@@ -510,8 +510,8 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
             onClick={() => onChangeFilterTab('undownloaded')}
             className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
               batchFilterTab === 'undownloaded'
-                ? 'bg-indigo-600 text-white'
-                : 'bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 text-indigo-800 dark:text-indigo-300'
+                ? 'bg-[#1B4D3E] dark:bg-[#56A88B] text-white dark:text-[#111110]'
+                : 'bg-[#1B4D3E]/10 dark:bg-[#56A88B]/15 hover:bg-[#1B4D3E]/15 text-[#1B4D3E] dark:text-[#56A88B]'
             }`}
           >
             لم تُحمَّل بعد ({batchUndownloadedCount})
@@ -522,8 +522,8 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               onClick={() => onChangeFilterTab('pending')}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 batchFilterTab === 'pending'
-                  ? 'bg-amber-600 text-white'
-                  : 'bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 text-amber-800 dark:text-amber-300'
+                  ? 'bg-[#7A541C] text-white'
+                  : 'bg-[#F7F1E3] dark:bg-[#2A2315] hover:bg-[#F7F1E3] text-[#7A541C] dark:text-[#E8C98A]'
               }`}
             >
               في الانتظار ({batchPendingCount})
@@ -535,8 +535,8 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               onClick={() => onChangeFilterTab('error')}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 batchFilterTab === 'error'
-                  ? 'bg-red-600 text-white'
-                  : 'bg-red-50 dark:bg-red-500/15 hover:bg-red-100 text-red-800 dark:text-red-300'
+                  ? 'bg-[#9F2B1D] text-white'
+                  : 'bg-[#FAEEEB] dark:bg-[#2B1714] hover:bg-[#FAEEEB] text-[#9F2B1D] dark:text-[#E68A7C]'
               }`}
             >
               تعثرت ({batchErrorCount})
@@ -551,15 +551,15 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               value={batchSearchQuery}
               onChange={(e) => onChangeSearchQuery(e.target.value)}
               placeholder="بحث باسم الكتاب..."
-              className="w-full text-xs px-3 py-1.5 pr-8 pl-8 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#10131C] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full text-xs px-3 py-1.5 pr-8 pl-8 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#10131C] text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/35"
             />
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-[#968F83] absolute right-2.5 top-2.5" />
             {batchSearchQuery && (
               <button
                 type="button"
                 onClick={() => onChangeSearchQuery('')}
                 aria-label="مسح البحث"
-                className="absolute left-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute left-2.5 top-2 text-[#968F83] hover:text-[#5E584F] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -571,7 +571,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
       {/* Files List */}
       <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
         {filteredBatchQueue.length === 0 ? (
-          <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs">
+          <div className="text-center py-8 text-[#968F83] dark:text-[#7C7569] text-xs">
             لا توجد ملفات مطابقة للفلتر المحدد
           </div>
         ) : (
@@ -580,24 +580,24 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
               key={item.id}
               className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                 item.status === 'processing'
-                  ? 'bg-blue-50/60 dark:bg-blue-500/10 border-blue-300 dark:border-blue-500/30'
+                  ? 'bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 border-[#1B4D3E]/25 dark:border-[#56A88B]/30'
                   : item.status === 'done'
-                  ? 'bg-emerald-50/40 dark:bg-emerald-500/5 border-emerald-200 dark:border-emerald-500/20'
+                  ? 'bg-[#1B4D3E]/40 dark:bg-[#56A88B]/5 border-[#1B4D3E]/25 dark:border-[#56A88B]/20'
                   : item.status === 'error'
-                  ? 'bg-red-50/40 dark:bg-red-500/10 border-red-200 dark:border-red-500/30'
-                  : 'bg-slate-50 dark:bg-[#171B26] border-slate-200 dark:border-[#232938]'
+                  ? 'bg-[#FAEEEB] dark:bg-[#2B1714] border-[#E5B8AE] dark:border-[#5C2921]'
+                  : 'bg-[#FAF8F4] dark:bg-[#171B26] border-[#E5E0D8] dark:border-[#2A2825]'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
                   className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                     item.status === 'done'
-                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                      ? 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/20 text-[#1B4D3E] dark:text-[#56A88B]'
                       : item.status === 'processing'
-                      ? 'bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-400'
+                      ? 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/20 text-[#1B4D3E] dark:text-[#56A88B]'
                       : item.status === 'error'
-                      ? 'bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400'
-                      : 'bg-white dark:bg-[#1B202C] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#2A3142]'
+                      ? 'bg-[#FAEEEB] dark:bg-[#2B1714] text-[#9F2B1D] dark:text-[#E68A7C]'
+                      : 'bg-white dark:bg-[#1C1B18] text-[#5E584F] dark:text-[#C5BEB3] border border-[#E5E0D8] dark:border-[#2E2C28]'
                   }`}
                 >
                   {item.status === 'done' ? (
@@ -611,17 +611,17 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-[#1B202C] px-1.5 py-0.5 rounded tabular-nums">
+                    <span className="text-[10px] font-bold text-[#968F83] dark:text-[#7C7569] bg-[#EFECE5] dark:bg-[#1C1B18] px-1.5 py-0.5 rounded tabular-nums">
                       #{idx + 1}
                     </span>
-                    <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate" title={item.name}>
+                    <p className="text-xs sm:text-sm font-bold text-[#171614] dark:text-[#F2EFE9] truncate" title={item.name}>
                       {item.name}
                     </p>
                     {item.status === 'done' && (
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 ${
                         item.isDownloaded
-                          ? 'bg-slate-100 dark:bg-[#1B202C] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#2A3142]'
-                          : 'bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30'
+                          ? 'bg-[#EFECE5] dark:bg-[#1C1B18] text-[#5E584F] dark:text-[#968F83] border border-[#E5E0D8] dark:border-[#2E2C28]'
+                          : 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/20 text-[#1B4D3E] dark:text-[#56A88B] border border-[#1B4D3E]/25 dark:border-[#56A88B]/30'
                       }`}>
                         {item.isDownloaded ? (
                           <>
@@ -638,11 +638,11 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#7C7569] dark:text-[#968F83] mt-0.5 tabular-nums">
                     <span>{formatBytes(item.size)}</span>
                     <span>•</span>
                     {item.status === 'done' && (
-                      <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                      <span className="text-[#1B4D3E] dark:text-[#56A88B] font-bold">
                         اكتمل ({item.result?.totalPages || 1} صفحة
                         {item.result?.conversionDurationMs && item.result.conversionDurationMs > 0
                           ? ` · ${formatDurationCompactArabic(item.result.conversionDurationMs / 1000)}`
@@ -651,7 +651,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                       </span>
                     )}
                     {item.status === 'processing' && (
-                      <span className="text-blue-700 dark:text-blue-400 font-bold">
+                      <span className="text-[#1B4D3E] dark:text-[#56A88B] font-bold">
                         جاري التحويل... {item.progress ? `(${item.progress}%)` : ''}
                         {' · '}
                         المتوقع:{' '}
@@ -664,9 +664,9 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                       </span>
                     )}
                     {item.status === 'pending' && (
-                      <span className="text-slate-500 dark:text-slate-400">
+                      <span className="text-[#7C7569] dark:text-[#968F83]">
                         في الانتظار · المتوقع:{' '}
-                        <strong className="text-slate-700 dark:text-slate-300">
+                        <strong className="text-[#4C4740] dark:text-[#C5BEB3]">
                           {estimateFileConversionProfile({
                             name: item.name,
                             size: item.size,
@@ -677,14 +677,14 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                       </span>
                     )}
                     {item.status === 'error' && (
-                      <span className="text-red-600 dark:text-red-400 font-semibold">{item.error || 'تعذر التحويل'}</span>
+                      <span className="text-[#9F2B1D] dark:text-[#E68A7C] font-semibold">{item.error || 'تعذر التحويل'}</span>
                     )}
                     <span>•</span>
                     <span
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-[#1B202C] px-2 py-0.5 rounded"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7C7569] dark:text-[#968F83] bg-[#EFECE5] dark:bg-[#1C1B18] px-2 py-0.5 rounded"
                       title={item.lastUpdatedAt ? new Date(item.lastUpdatedAt).toLocaleTimeString('ar-EG') : undefined}
                     >
-                      <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                      <Clock className="w-3 h-3 text-[#968F83] shrink-0" />
                       <span>آخر تحديث: {formatRelativeTime(item.lastUpdatedAt, nowTimestamp)}</span>
                     </span>
                   </div>
@@ -692,13 +692,13 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                   {item.status === 'processing' && (
                     <div className="space-y-1 mt-1.5 max-w-md">
                       {item.statusMessage && (
-                        <p className="text-[10px] text-blue-800 dark:text-blue-300 font-medium truncate">
+                        <p className="text-[10px] text-[#1B4D3E] dark:text-[#56A88B] font-medium truncate">
                           {item.statusMessage}
                         </p>
                       )}
-                      <div dir="rtl" className="w-full bg-blue-100 dark:bg-[#232938] rounded-full h-1.5 overflow-hidden flex">
+                      <div dir="rtl" className="w-full bg-[#1B4D3E]/8 dark:bg-[#2A2825] rounded-full h-1.5 overflow-hidden flex">
                         <div
-                          className="bg-blue-600 dark:bg-blue-400 h-full rounded-full transition-all duration-300"
+                          className="bg-[#1B4D3E] dark:bg-[#56A88B] h-full rounded-full transition-all duration-300"
                           style={{ width: `${Math.max(6, item.progress || 10)}%` }}
                         />
                       </div>
@@ -713,7 +713,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onRemoveQueueItem(item.id)}
-                    className="p-1.5 hover:bg-red-50 dark:hover:bg-red-500/15 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg transition-colors cursor-pointer"
+                    className="p-1.5 hover:bg-[#FAEEEB] dark:hover:bg-[#3A1F1A] text-[#968F83] hover:text-[#9F2B1D] dark:hover:text-[#E68A7C] rounded-lg transition-colors cursor-pointer"
                     title="إزالة هذا الملف من قائمة الانتظار"
                     aria-label={`إزالة ${item.name} من قائمة الانتظار`}
                   >
@@ -726,7 +726,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onDownloadSingleDocx(item.result!, item.name, item.id)}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 bg-[#1B4D3E] hover:bg-[#1B4D3E] text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
                       title="تنزيل ملف وورد منفصل"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -735,7 +735,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onViewBatchItemResult(item.result!)}
-                      className="px-2.5 py-1.5 bg-white dark:bg-[#1B202C] hover:bg-slate-100 dark:hover:bg-[#232938] text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2A3142] transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1.5 bg-white dark:bg-[#1C1B18] hover:bg-[#EFECE5] dark:hover:bg-[#2A2825] text-[#4C4740] dark:text-[#E5E0D8] text-xs font-semibold rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] transition-colors flex items-center gap-1 cursor-pointer"
                       title="معاينة محتوى المستند"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -748,7 +748,7 @@ export const BatchQueuePanel: React.FC<BatchQueuePanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onRetryBatchItem(item.id)}
-                    className="px-2.5 py-1.5 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-bold rounded-lg border border-amber-200 dark:border-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1.5 bg-[#F7F1E3] dark:bg-[#2A2315] hover:bg-[#F7F1E3] dark:hover:bg-[#3A311D] text-[#7A541C] dark:text-[#E8C98A] text-xs font-bold rounded-lg border border-[#DFC99B] dark:border-[#5C4A22] transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     {(!item.file || item.file.size === 0) ? (
                       <>

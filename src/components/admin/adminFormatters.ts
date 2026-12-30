@@ -66,20 +66,20 @@ export function getUserRoleView(role?: UserRoleTier): {
       return {
         label: 'أولوية VIP',
         badgeClass:
-          'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
+          'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] border-[#1B4D3E]/25 dark:border-[#56A88B]/30',
       };
     case 'restricted':
       return {
         label: 'صلاحيات مقيّدة',
         badgeClass:
-          'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
+          'bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A] border-[#DFC99B] dark:border-[#5C4A22]',
       };
     case 'standard':
     default:
       return {
         label: 'قياسي',
         badgeClass:
-          'bg-slate-50 dark:bg-[#1B202C] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#2A3142]',
+          'bg-[#FAF8F4] dark:bg-[#1C1B18] text-[#5E584F] dark:text-[#C5BEB3] border-[#E5E0D8] dark:border-[#2E2C28]',
       };
   }
 }
@@ -92,13 +92,13 @@ export function getOriginView(origin?: ConversionOrigin): {
     return {
       label: 'أرشيف قبل النشر',
       badgeClass:
-        'bg-slate-100 dark:bg-[#1E2433] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#2E3648]',
+        'bg-[#EFECE5] dark:bg-[#2A2825] text-[#4C4740] dark:text-[#E5E0D8] border-[#DDD7CD] dark:border-[#34312C]',
     };
   }
   return {
     label: 'تحويل مباشر',
     badgeClass:
-      'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
+      'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] border-[#1B4D3E]/25 dark:border-[#56A88B]/30',
   };
 }
 
@@ -111,20 +111,20 @@ export function getAccessModeView(mode: UserAccessMode): {
       return {
         label: 'محظور من الموقع',
         badgeClass:
-          'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border-red-200 dark:border-red-500/30',
+          'bg-[#FAEEEB] dark:bg-[#2B1714] text-[#9F2B1D] dark:text-[#E68A7C] border-[#E5B8AE] dark:border-[#5C2921]',
       };
     case 'block_conversions':
       return {
         label: 'ممنوع من التحويل',
         badgeClass:
-          'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
+          'bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A] border-[#DFC99B] dark:border-[#5C4A22]',
       };
     case 'active':
     default:
       return {
         label: 'نشط ومسموح',
         badgeClass:
-          'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
+          'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] border-[#1B4D3E]/25 dark:border-[#56A88B]/30',
       };
   }
 }
@@ -138,33 +138,33 @@ export function getConversionStatusView(status: ConversionStatus): {
       return {
         label: 'مكتمل',
         badgeClass:
-          'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
+          'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] border-[#1B4D3E]/25 dark:border-[#56A88B]/30',
       };
     case 'started':
     case 'processing':
       return {
         label: 'جاري التنفيذ',
         badgeClass:
-          'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
+          'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] border-[#1B4D3E]/25 dark:border-[#56A88B]/30',
       };
     case 'paused':
       return {
         label: 'متوقف مؤقتاً',
         badgeClass:
-          'bg-slate-100 dark:bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-500/30',
+          'bg-[#EFECE5] dark:bg-[#7C7569]/15 text-[#4C4740] dark:text-[#C5BEB3] border-[#E5E0D8] dark:border-[#8A8275]/30',
       };
     case 'blocked':
       return {
         label: 'مرفوض (مقيد)',
         badgeClass:
-          'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
+          'bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A] border-[#DFC99B] dark:border-[#5C4A22]',
       };
     case 'failed':
     default:
       return {
         label: 'فشل',
         badgeClass:
-          'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border-red-200 dark:border-red-500/30',
+          'bg-[#FAEEEB] dark:bg-[#2B1714] text-[#9F2B1D] dark:text-[#E68A7C] border-[#E5B8AE] dark:border-[#5C2921]',
       };
   }
 }

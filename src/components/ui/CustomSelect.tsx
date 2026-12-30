@@ -83,7 +83,7 @@ export function CustomSelect<T extends string = string>({
   const sizeClasses =
     size === 'md'
       ? 'px-3 py-2 text-xs sm:text-sm min-h-[38px]'
-      : 'px-2.5 py-1.5 text-xs min-h-[32px]';
+      : 'px-2.5 py-1.5 text-xs min-h-[34px]';
 
   return (
     <div ref={containerRef} className={`relative inline-block ${className}`}>
@@ -94,14 +94,15 @@ export function CustomSelect<T extends string = string>({
         aria-label={ariaLabel}
         disabled={disabled}
         onClick={toggleOpen}
-        className={`w-full flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#171B26] hover:bg-slate-50 dark:hover:bg-[#1D2230] text-slate-800 dark:text-slate-100 font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${sizeClasses}`}
+        className={`w-full flex items-center justify-between gap-2 rounded-md border border-[#DDD7CD] dark:border-[#2E2C28] bg-white dark:bg-[#181715] hover:border-[#B5AEA2] dark:hover:border-[#49453E] text-[#171614] dark:text-[#F2EFE9] font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30 dark:focus:ring-[#56A88B]/30 ${sizeClasses}`}
       >
         <span className="truncate text-right">
           {selectedOption ? selectedOption.label : placeholder}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0 transition-transform duration-150 ${
-            isOpen ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+          strokeWidth={1.5}
+          className={`w-3.5 h-3.5 text-[#7C7569] dark:text-[#968F83] shrink-0 transition-transform duration-150 ${
+            isOpen ? 'rotate-180 text-[#1B4D3E] dark:text-[#56A88B]' : ''
           }`}
         />
       </button>
@@ -109,7 +110,7 @@ export function CustomSelect<T extends string = string>({
       {isOpen && (
         <div
           role="listbox"
-          className={`absolute z-50 w-full min-w-[210px] rounded-xl border border-slate-200 dark:border-[#2A3142] bg-white dark:bg-[#151923] shadow-xl py-1 max-h-64 overflow-y-auto ${
+          className={`absolute z-50 w-full min-w-[210px] rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-white dark:bg-[#181715] shadow-lg py-1 max-h-64 overflow-y-auto ${
             menuPlacement === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } right-0`}
         >
@@ -129,22 +130,25 @@ export function CustomSelect<T extends string = string>({
                 }}
                 className={`w-full text-right px-3 py-2 flex items-start justify-between gap-2 text-xs transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold'
+                    ? 'bg-[#1B4D3E]/10 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] font-semibold'
                     : isHighlighted
-                    ? 'bg-slate-100 dark:bg-[#1E2433] text-slate-900 dark:text-slate-100'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1A202E]'
+                    ? 'bg-[#F3EFE8] dark:bg-[#22201D] text-[#171614] dark:text-[#F2EFE9]'
+                    : 'text-[#3C3832] dark:text-[#D9D4CB] hover:bg-[#FAF8F4] dark:hover:bg-[#1F1E1B]'
                 }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate">{opt.label}</div>
                   {opt.description && (
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-normal mt-0.5 leading-snug">
+                    <div className="text-[10px] text-[#7C7569] dark:text-[#968F83] font-normal mt-0.5 leading-snug">
                       {opt.description}
                     </div>
                   )}
                 </div>
                 {isSelected && (
-                  <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                  <Check
+                    strokeWidth={1.75}
+                    className="w-3.5 h-3.5 text-[#1B4D3E] dark:text-[#56A88B] shrink-0 mt-0.5"
+                  />
                 )}
               </button>
             );

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { protectDiagramBlocks, restoreDiagramBlocks } from "../../shared/diagramCore.js";
 
 /**
  * Generates a short opaque correlation ID for server-side error logs.
@@ -90,8 +91,11 @@ export function toSafeClientError(
 export function sanitizeMarkdownOutput(markdown: string): string {
   if (typeof markdown !== "string" || !markdown) return "";
 
-  return (
-    markdown
+  // Strictly sanitize & protect fenced ```diagram-svg``` blocks and safe raster data URIs
+  // before running general HTML stripping so clean vector/cropped diagrams survive intact.
+  const { masked, vault } = protectDiagramBlocks(markdown);
+
+  const sanitized = masked
       // Remove dangerous paired HTML containers completely (including inner code)
       .replace(
         /<(script|iframe|object|embed|applet|style|form|textarea|select|button|meta|link|base)\b[^>]*>[\s\S]*?<\/\1>/gi,
@@ -122,8 +126,9 @@ export function sanitizeMarkdownOutput(markdown: string): string {
         '$1="#"'
       )
       // Strip invalid XML 1.0 control chars (preserving \t, \n, \r)
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-  );
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+
+  return restoreDiagramBlocks(sanitized, vault);
 }
 
 /**

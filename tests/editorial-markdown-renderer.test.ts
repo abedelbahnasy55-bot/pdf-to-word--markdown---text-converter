@@ -3,8 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import {
   EditorialMarkdownRenderer,
+  safeMarkdownUrlTransform,
   splitMarkdownWithPoetryBlocks,
 } from '../src/components/EditorialMarkdownRenderer';
+import { sanitizeArabicMath } from '../src/components/OutputViewer';
+import { MINIMAL_TRANSPARENT_PNG_BYTES } from '../shared/diagramCore.js';
 
 describe('EditorialMarkdownRenderer & Arabic Poetry Splitter', () => {
   it('splits contiguous Arabic two-hemistich poetry couplets (*** / ◈ / tab / wide-spaces) cleanly out of CommonMark', () => {
@@ -69,5 +72,54 @@ describe('EditorialMarkdownRenderer & Arabic Poetry Splitter', () => {
     expect(html).toContain('<table dir="rtl"');
     expect(html).toContain('text-align:start');
     expect(html).toContain('>الطالب</u>');
+  });
+
+  it('extracts standalone raster diagrams out of ReactMarkdown and renders data:image/png visibly without urlTransform stripping', () => {
+    const pngB64 = Buffer.from(MINIMAL_TRANSPARENT_PNG_BYTES).toString('base64');
+    const dataUri = `data:image/png;base64,${pngB64}`;
+    const md = [
+      '① احسب عزم الازدواج:',
+      '',
+      `![الشكل (١): قضيب أ ب](${dataUri})`,
+      '',
+      `شكل مضمن داخل فقرة ![شكل صغير](${dataUri})`,
+    ].join('\n');
+
+    const blocks = splitMarkdownWithPoetryBlocks(md);
+    expect(blocks.some((b) => b.type === 'diagram-raster')).toBe(true);
+
+    const html = renderToStaticMarkup(
+      React.createElement(EditorialMarkdownRenderer, { markdown: md, isRtl: true })
+    );
+    expect(html).toContain('data-diagram-block="raster"');
+    expect((html.match(/src="data:image\/png;base64,/g) || []).length).toBe(2);
+    expect(safeMarkdownUrlTransform('javascript:alert(1)')).toBe('');
+    expect(safeMarkdownUrlTransform('data:text/html;base64,PHNjcmlwdD4=')).toBe('');
+    expect(safeMarkdownUrlTransform(dataUri)).toBe(dataUri);
+  });
+
+  it('splits leaked multi-word Arabic prose out of inline $...$ math while preserving vectors and emits zero KaTeX metric warnings', () => {
+    const raw =
+      '① إذا كانت $\\vec{ق}_1 = - 6\\vec{س} - ب\\vec{ص} + 9\\vec{ع} ، \\vec{ق}_2 = 9\\vec{س} - 4\\vec{ص} + جـ\\vec{ع} تكوّنان ازدواج فإن ب = 9 ، جـ = - 4$';
+    const sanitized = sanitizeArabicMath(raw);
+
+    expect(sanitized).toContain('$ تكوّنان ازدواج فإن $');
+    expect(sanitized).toContain('\\vec{\\text{ق}}_1');
+    expect(sanitized).toContain('\\text{ب} = 9');
+
+    const warnings: unknown[][] = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => warnings.push(args);
+    try {
+      const html = renderToStaticMarkup(
+        React.createElement(EditorialMarkdownRenderer, { markdown: sanitized, isRtl: true })
+      );
+      expect(html).toContain('تكوّنان ازدواج فإن');
+    } finally {
+      console.warn = origWarn;
+    }
+    expect(
+      warnings.filter((w) => String(w[0] || '').includes('No character metrics')).length
+    ).toBe(0);
   });
 });

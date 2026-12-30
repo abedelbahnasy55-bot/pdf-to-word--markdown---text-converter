@@ -114,15 +114,15 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
       aria-label="قائمة المصادر وإعدادات الهيكلة"
       className={`${mobilePane === 'sources' ? 'flex' : 'hidden'} ${
         isSourcesDrawerOpen ? 'lg:flex' : 'lg:hidden'
-      } w-full lg:w-[292px] xl:w-[310px] shrink-0 flex-col bg-[#FBFBF9] dark:bg-[#0E1118] lg:border-l border-slate-200/90 dark:border-[#1E2433] overflow-hidden`}
+      } w-full lg:w-[292px] xl:w-[310px] shrink-0 flex-col bg-[#F6F4EF] dark:bg-[#141311] lg:border-l border-[#E5E0D8]/90 dark:border-[#2A2825] overflow-hidden`}
     >
       {/* Header */}
-      <div className="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-[#1E2433] flex items-center justify-between gap-2">
+      <div className="px-3.5 py-2.5 border-b border-[#E5E0D8]/80 dark:border-[#2A2825] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
             المصادر والكتب
           </h2>
-          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-mono tabular-nums text-[#7C7569] dark:text-[#968F83]">
             {selectedSourceIds.length}/{availableSources.length}
           </span>
         </div>
@@ -131,15 +131,15 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
           <button
             type="button"
             onClick={onSelectAll}
-            className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
+            className="text-[#1B4D3E] dark:text-[#56A88B] hover:underline font-medium cursor-pointer"
           >
             الكل
           </button>
-          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="text-[#C5BEB3] dark:text-[#5E584F]">·</span>
           <button
             type="button"
             onClick={onClearSelection}
-            className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+            className="text-[#7C7569] dark:text-[#968F83] hover:text-[#2E2B27] dark:hover:text-[#E5E0D8] cursor-pointer"
           >
             إلغاء
           </button>
@@ -147,7 +147,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
       </div>
 
       {/* Upload Drop Strip + Inline Filter */}
-      <div className="p-3 space-y-2 border-b border-slate-200/80 dark:border-[#1E2433]">
+      <div className="p-3 space-y-2 border-b border-[#E5E0D8]/80 dark:border-[#2A2825]">
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -170,8 +170,8 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
           }}
           className={`px-3 py-2.5 rounded-lg border border-dashed text-center cursor-pointer transition-colors flex items-center justify-center gap-2 ${
             isDragOver
-              ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300'
-              : 'border-slate-300 dark:border-[#2A3142] hover:border-slate-400 dark:hover:border-slate-500 text-slate-600 dark:text-slate-300 bg-white dark:bg-[#111520]'
+              ? 'border-[#1B4D3E]/25 bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B]'
+              : 'border-[#DDD7CD] dark:border-[#2E2C28] hover:border-[#C8C1B6] dark:hover:border-[#8A8275] text-[#5E584F] dark:text-[#C5BEB3] bg-white dark:bg-[#181715]'
           }`}
         >
           <Upload className="w-3.5 h-3.5 shrink-0" />
@@ -193,28 +193,28 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
 
         {availableSources.length > 3 && (
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#968F83] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={sourceSearch}
               onChange={(e) => onChangeSourceSearch(e.target.value)}
               placeholder="تصفية المصادر بالاسم أو السنة..."
-              className="w-full pr-8 pl-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+              className="w-full pr-8 pl-2.5 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] text-xs text-[#171614] dark:text-[#F2EFE9] placeholder:text-[#968F83] focus:outline-none focus:border-[#1B4D3E]/25"
             />
           </div>
         )}
       </div>
 
       {/* Sources List */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-[#1E2433]">
+      <div className="flex-1 overflow-y-auto divide-y divide-[#E5E0D8]/70 dark:divide-[#2A2825]">
         {filteredSources.length === 0 ? (
           <div className="px-4 py-10 text-center space-y-1.5">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <p className="text-xs font-semibold text-[#4C4740] dark:text-[#C5BEB3]">
               {availableSources.length === 0
                 ? 'لا توجد مصادر بعد'
                 : 'لا توجد مصادر مطابقة للتصفية'}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-[#7C7569] dark:text-[#968F83] leading-relaxed">
               {availableSources.length === 0
                 ? 'ارفع ملفات PDF أو Word هنا مباشرة، أو ستظهر ملفاتك المحولة من السجل تلقائياً.'
                 : 'امسح نص التصفية لعرض كافة الكتب المتاحة.'}
@@ -239,7 +239,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                 className={`px-3 py-2.5 transition-colors ${
                   isSelected
                     ? 'bg-white dark:bg-[#121722]'
-                    : 'opacity-75 hover:opacity-100 hover:bg-white/60 dark:hover:bg-[#111520]/60'
+                    : 'opacity-75 hover:opacity-100 hover:bg-white/60 dark:hover:bg-[#181715]/60'
                 }`}
               >
                 <div className="flex items-start gap-2">
@@ -247,10 +247,10 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                     type="button"
                     onClick={() => onToggleSource(src.id)}
                     aria-label={isSelected ? `إلغاء تحديد ${src.title}` : `تحديد ${src.title}`}
-                    className="mt-0.5 shrink-0 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                    className="mt-0.5 shrink-0 text-[#7C7569] dark:text-[#968F83] hover:text-[#1B4D3E] dark:hover:text-[#56A88B] cursor-pointer"
                   >
                     {isSelected ? (
-                      <CheckSquare className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <CheckSquare className="w-4 h-4 text-[#1B4D3E] dark:text-[#56A88B]" />
                     ) : (
                       <Square className="w-4 h-4" />
                     )}
@@ -261,7 +261,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleSource(src.id)}
-                        className="text-right text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer"
+                        className="text-right text-xs font-semibold text-[#171614] dark:text-[#F2EFE9] leading-snug line-clamp-2 hover:text-[#1B4D3E] dark:hover:text-[#56A88B] cursor-pointer"
                         title={src.fileName}
                       >
                         {src.title}
@@ -272,7 +272,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                           type="button"
                           onClick={() => onRemoveUploadedSource(src.id)}
                           aria-label={`حذف ${src.title}`}
-                          className="text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0 cursor-pointer p-0.5"
+                          className="text-[#968F83] hover:text-[#9F2B1D] dark:hover:text-[#E68A7C] shrink-0 cursor-pointer p-0.5"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -280,9 +280,9 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                     </div>
 
                     {/* Metadata Line */}
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                       {isConverting ? (
-                        <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-medium">
+                        <span className="inline-flex items-center gap-1 text-[#1B4D3E] dark:text-[#56A88B] font-medium">
                           <Loader2 className="w-3 h-3 animate-spin" />
                           <span>جاري التحويل...</span>
                         </span>
@@ -298,7 +298,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                           {src.detectedYears.length > 0 && (
                             <>
                               <span>·</span>
-                              <span className="font-mono text-slate-600 dark:text-slate-300">
+                              <span className="font-mono text-[#5E584F] dark:text-[#C5BEB3]">
                                 {src.detectedYears.slice(0, 3).join('، ')}
                                 {src.detectedYears.length > 3 ? '…' : ''}
                               </span>
@@ -306,11 +306,11 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                           )}
                         </>
                       ) : src.status === 'pending_conversion' ? (
-                        <span className="text-amber-700 dark:text-amber-400 font-medium">
+                        <span className="text-[#7A541C] dark:text-[#E8C98A] font-medium">
                           بانتظار التحويل
                         </span>
                       ) : (
-                        <span className="text-red-600 dark:text-red-400 font-medium truncate">
+                        <span className="text-[#9F2B1D] dark:text-[#E68A7C] font-medium truncate">
                           {src.error || 'تعذر التحويل'}
                         </span>
                       )}
@@ -323,7 +323,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                           <button
                             type="button"
                             onClick={() => onPreviewSource(src.id)}
-                            className="text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-1 cursor-pointer"
+                            className="text-[11px] font-medium text-[#5E584F] dark:text-[#C5BEB3] hover:text-[#1B4D3E] dark:hover:text-[#56A88B] inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Eye className="w-3 h-3" />
                             <span>معاينة</span>
@@ -335,8 +335,8 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                               onClick={() => onToggleExpandOutline(src.id)}
                               className={`text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer ${
                                 isExpanded || filterCount > 0
-                                  ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                                  : 'text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400'
+                                  ? 'text-[#1B4D3E] dark:text-[#56A88B] font-semibold'
+                                  : 'text-[#5E584F] dark:text-[#C5BEB3] hover:text-[#1B4D3E] dark:hover:text-[#56A88B]'
                               }`}
                             >
                               <ListTree className="w-3 h-3" />
@@ -355,7 +355,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                           <button
                             type="button"
                             onClick={() => onConvertSingleSource(src.id)}
-                            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            className="text-[11px] font-semibold text-[#1B4D3E] dark:text-[#56A88B] hover:underline inline-flex items-center gap-1 cursor-pointer"
                           >
                             {src.status === 'error' ? (
                               <>
@@ -376,14 +376,14 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
 
                 {/* Expandable Lesson / Outline Filter Tree */}
                 {isExpanded && src.outline.length > 0 && (
-                  <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-[#1E2433] space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="mt-2.5 pt-2 border-t border-[#E5E0D8]/70 dark:border-[#2A2825] space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-[#7C7569] dark:text-[#968F83]">
                       <span>انتقاء أو استبعاد دروس محددة</span>
                       {filterCount > 0 && (
                         <button
                           type="button"
                           onClick={() => onResetSourceUnitFilter(src.id)}
-                          className="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                          className="text-[#1B4D3E] dark:text-[#56A88B] hover:underline cursor-pointer"
                         >
                           إعادة ضبط
                         </button>
@@ -398,10 +398,10 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                             key={`${src.id}-u-${idx}`}
                             className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[11px] ${
                               isIncluded
-                                ? 'bg-emerald-50/80 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
+                                ? 'bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B]'
                                 : isExcluded
-                                ? 'bg-red-50/70 dark:bg-red-500/10 text-red-700 dark:text-red-300 line-through'
-                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-[#191F2E]'
+                                ? 'bg-[#FAEEEB] dark:bg-[#2B1714] text-[#9F2B1D] dark:text-[#E68A7C] line-through'
+                                : 'text-[#4C4740] dark:text-[#C5BEB3] hover:bg-[#EFECE5]/70 dark:hover:bg-[#22201D]'
                             }`}
                           >
                             <span className="truncate flex-1" title={entry.heading}>
@@ -416,8 +416,8 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                                 title="تضمين هذا القسم"
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                   isIncluded
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'border border-slate-200 dark:border-[#2A3142] text-slate-600 dark:text-slate-300 hover:border-emerald-500'
+                                    ? 'bg-[#1B4D3E] text-white'
+                                    : 'border border-[#E5E0D8] dark:border-[#2E2C28] text-[#5E584F] dark:text-[#C5BEB3] hover:border-[#1B4D3E]/25'
                                 }`}
                               >
                                 تضمين
@@ -430,8 +430,8 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
                                 title="استبعاد هذا القسم"
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
                                   isExcluded
-                                    ? 'bg-red-600 text-white'
-                                    : 'border border-slate-200 dark:border-[#2A3142] text-slate-600 dark:text-slate-300 hover:border-red-500'
+                                    ? 'bg-[#9F2B1D] text-white'
+                                    : 'border border-[#E5E0D8] dark:border-[#2E2C28] text-[#5E584F] dark:text-[#C5BEB3] hover:border-[#9F2B1D]'
                                 }`}
                               >
                                 استبعاد
@@ -450,32 +450,32 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
       </div>
 
       {/* Collapsible Compilation Rules Drawer */}
-      <div className="border-t border-slate-200/90 dark:border-[#1E2433] bg-white dark:bg-[#111520] shrink-0">
+      <div className="border-t border-[#E5E0D8]/90 dark:border-[#2A2825] bg-white dark:bg-[#181715] shrink-0">
         <button
           type="button"
           onClick={() => setSettingsExpanded((v) => !v)}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#171C2B] cursor-pointer transition-colors"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#2E2B27] dark:text-[#E5E0D8] hover:bg-[#FAF8F4] dark:hover:bg-[#171C2B] cursor-pointer transition-colors"
         >
           <span className="inline-flex items-center gap-1.5">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#7C7569] dark:text-[#968F83]" />
             <span>إعدادات الهيكلة والترتيب</span>
             {activeOverridesCount > 0 && (
-              <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400">
+              <span className="text-[10px] font-mono text-[#1B4D3E] dark:text-[#56A88B]">
                 ({activeOverridesCount} مخصص)
               </span>
             )}
           </span>
           {settingsExpanded ? (
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            <ChevronDown className="w-3.5 h-3.5 text-[#968F83]" />
           ) : (
-            <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+            <ChevronUp className="w-3.5 h-3.5 text-[#968F83]" />
           )}
         </button>
 
         {settingsExpanded && (
-          <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-slate-100 dark:border-[#1E2433]">
+          <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-[#EFECE5] dark:border-[#2A2825]">
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              <label className="block text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83]">
                 نمط الترتيب
               </label>
               <CustomSelect<OrganizationMode | 'auto'>
@@ -488,7 +488,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              <label className="block text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83]">
                 موضع الإجابات
               </label>
               <CustomSelect<AnswersPlacementOverride>
@@ -501,7 +501,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              <label className="block text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83]">
                 سياسة الأسئلة المكررة
               </label>
               <CustomSelect<RepetitionPolicy>
@@ -515,7 +515,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
 
             <div className="grid grid-cols-2 gap-2 pt-0.5">
               <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                <label className="block text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83]">
                   توحيد الترقيم
                 </label>
                 <CustomSelect<TriStateToggle>
@@ -528,7 +528,7 @@ export const SourcesSidebar: React.FC<SourcesSidebarProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                <label className="block text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83]">
                   فهرس تلقائي
                 </label>
                 <CustomSelect<TriStateToggle>

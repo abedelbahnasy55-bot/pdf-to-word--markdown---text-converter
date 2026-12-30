@@ -1,5 +1,6 @@
 import { apiFetch, buildApiHeaders } from '../utils/apiClient';
 import type { ServerJobDetailResponse, ServerJobMeta } from '../model/jobs';
+import type { DiagramExtractionMode } from '../types';
 
 export async function listServerJobs(): Promise<ServerJobMeta[] | null> {
   const resp = await apiFetch('/api/jobs', { cache: 'no-store' });
@@ -126,7 +127,8 @@ export async function submitServerJobFileChunked(
   file: File,
   direction: 'auto' | 'rtl' | 'ltr' = 'auto',
   onUploadProgress?: (percent: number, loadedBytes: number, totalBytes: number, partLabel?: string) => void,
-  pageRange?: JobPageRangeOption
+  pageRange?: JobPageRangeOption,
+  diagramMode: DiagramExtractionMode = 'auto'
 ): Promise<SubmitServerJobResult> {
   try {
     const totalBytes = file.size;
@@ -141,6 +143,7 @@ export async function submitServerJobFileChunked(
         fileSize: totalBytes,
         mimeType: file.type || 'application/pdf',
         direction,
+        diagramMode,
         ...(pageRange ? { pageRange } : {}),
         totalChunks,
       }),
@@ -220,15 +223,17 @@ export async function submitServerJobFile(
   file: File,
   direction: 'auto' | 'rtl' | 'ltr' = 'auto',
   onUploadProgress?: (percent: number, loadedBytes: number, totalBytes: number, partLabel?: string) => void,
-  pageRange?: JobPageRangeOption
+  pageRange?: JobPageRangeOption,
+  diagramMode: DiagramExtractionMode = 'auto'
 ): Promise<SubmitServerJobResult> {
   if (file.size > DIRECT_UPLOAD_THRESHOLD_BYTES) {
-    return submitServerJobFileChunked(file, direction, onUploadProgress, pageRange);
+    return submitServerJobFileChunked(file, direction, onUploadProgress, pageRange, diagramMode);
   }
 
   const formData = new FormData();
   formData.append('file', file);
   formData.append('direction', direction);
+  formData.append('diagramMode', diagramMode);
   if (pageRange) {
     formData.append('pageRange', JSON.stringify(pageRange));
   }

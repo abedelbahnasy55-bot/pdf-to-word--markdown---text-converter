@@ -4,6 +4,12 @@
  * so offline conversions achieve 100% parity with the main web pipeline.
  */
 
+import {
+  protectDiagramBlocks,
+  restoreDiagramBlocks,
+  stripDiagramsForPlainText,
+} from './diagramCore.js';
+
 const ARABIC_PRESENTATION_FORMS = /[\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
 const ARABIC_LETTER_GLOBAL = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g;
@@ -63,14 +69,20 @@ const DAMAGED_OCR_REPLACEMENTS = [
   // Orphaned Arabic diacritics floating on horizontal whitespace (never delete newlines after ---PAGE_BREAK---)
   [/[ \t]+([\u064B-\u065F\u0670])/g, '$1'],
 
+  // Repair inverted RTL text-layer choice parentheses like )أ( or )1( BEFORE collapsing inner bracket spaces
+  [/(^|[\s.،؟:])\)\s*(هـ|[أابجدهوزحط]|[٠-٩\d]{1,2}|[a-dA-D])\s*\((?=\s|$)/gm, '$1($2)'],
+
   // Spacing inside quotes & brackets
   [/«\s+/g, '«'],
   [/\s+»/g, '»'],
   [/\(\s+/g, '('],
   [/\s+\)/g, ')'],
 
-  // Clean zero-width & replacement glyphs
-  [/[\u200B\u200C\u200D\uFEFF\uFFFD]/g, ''],
+  // Clean zero-width, BIDI isolate/override controls, and replacement glyphs
+  [/[\u200B\u200C\u200D\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFFD]/g, ''],
+
+  // Collapse accidentally stacked duplicate Arabic diacritics (e.g. double fatha/kasra/damma/shadda)
+  [/([\u064B-\u0652\u0670])\1+/g, '$1'],
 
   // Repeated garbage punctuation
   [/\?{2,}/g, '؟'],
@@ -80,13 +92,143 @@ const DAMAGED_OCR_REPLACEMENTS = [
   [/\.{6,}/g, '...'],
 ];
 
+const COMPATIBILITY_LIGATURES_AND_FULLWIDTH = /[\uFB00-\uFB06\uFF01-\uFF5E]/g;
+const RESIDUAL_PUA_GLYPHS = /[\uE000-\uF8FF]/g;
+
 export function toStandardArabicCore(text) {
   if (!text) return text || '';
-  let cleaned = text.replace(ARABIC_PRESENTATION_FORMS, (char) => char.normalize('NFKC'));
+  const { masked, vault } = protectDiagramBlocks(text);
+  let cleaned = masked
+    .replace(ARABIC_PRESENTATION_FORMS, (char) => char.normalize('NFKC'))
+    .replace(COMPATIBILITY_LIGATURES_AND_FULLWIDTH, (char) => char.normalize('NFKC'));
   for (const [pattern, replacement] of DAMAGED_OCR_REPLACEMENTS) {
     cleaned = cleaned.replace(pattern, replacement);
   }
-  return cleaned;
+  // Strip any residual unmapped Private Use Area glyphs after known Microsoft honorifics (\uF072-\uF076) have been mapped
+  cleaned = cleaned.replace(RESIDUAL_PUA_GLYPHS, '');
+  return restoreDiagramBlocks(cleaned, vault);
+}
+
+/**
+ * Deterministic Arabic & bilingual text-layer quality gate for digital PDF extraction.
+ * Rejects PUA-corrupted, replacement-heavy, disconnected-letter, or reversed-Arabic text layers
+ * (e.g. "ةسردملا", "باتكلا", "ا ل ك ت ا ب") so callers cleanly escalate to Vision OCR instead of
+ * emitting silently garbled text.
+ */
+export function assessExtractedTextQualityCore(rawText) {
+  const text = typeof rawText === 'string' ? rawText : '';
+  const nonWsChars = text.replace(/\s+/g, '');
+  const totalNonWs = nonWsChars.length;
+
+  if (totalNonWs < 40) {
+    return {
+      acceptable: false,
+      score: 0,
+      reason: 'insufficient_text',
+      metrics: {
+        nonWhitespaceChars: totalNonWs,
+        puaRatio: 0,
+        replacementRatio: 0,
+        isolatedLetterRatio: 0,
+        leadingTaaMarbutaCount: 0,
+        reversedAlEndingCount: 0,
+        normalAlStartCount: 0,
+      },
+    };
+  }
+
+  // Count PUA excluding known mapped honorifics (\uF072-\uF076)
+  const puaMatches = nonWsChars.match(/[\uE000-\uF071\uF077-\uF8FF]/g) || [];
+  const puaRatio = puaMatches.length / totalNonWs;
+
+  const replacementMatches = nonWsChars.match(/[\uFFFD\x00-\x08\x0B\x0C\x0E-\x1F]/g) || [];
+  const replacementRatio = replacementMatches.length / totalNonWs;
+
+  const presFormMatches = nonWsChars.match(ARABIC_PRESENTATION_FORMS) || [];
+  const presFormRatio = presFormMatches.length / totalNonWs;
+
+  // Normalize presentation forms for linguistic inspection without hiding PUA/replacement counts
+  const normalized = text.replace(ARABIC_PRESENTATION_FORMS, (c) => c.normalize('NFKC'));
+  const arabicChars = (normalized.match(ARABIC_LETTER_GLOBAL) || []).length;
+
+  const tokens = normalized
+    .split(/\s+/)
+    .map((t) => t.replace(/^[.,:;؛،؟?!()[\]{}«»"'ـ\-–—]+|[.,:;؛،؟?!()[\]{}«»"'ـ\-–—]+$/g, ''))
+    .filter(Boolean);
+  const arabicTokens = tokens.filter((t) => ARABIC_LETTER.test(t));
+
+  let isolatedLetterCount = 0;
+  let leadingTaaMarbutaCount = 0;
+  let reversedAlEndingCount = 0;
+  let normalAlStartCount = 0;
+
+  const VALID_LA_ENDING_WORDS = new Set([
+    'فعلا', 'مثلا', 'أولا', 'ثانيا', 'قليلا', 'طويلا', 'كاملا', 'جميلا', 'فضلا', 'أصلا',
+    'رجلا', 'عملا', 'رسولا', 'سبيلا', 'عاجلا', 'أهلا', 'سهلا', 'مهلا', 'ليلا', 'كلا',
+    'إلا', 'لئلا', 'ألا', 'بلا', 'فلا', 'ولا', 'حلا', 'بدلا', 'مثالا', 'سؤالا', 'فعالا',
+    'حالا', 'مالا', 'قالا', 'أمثالا', 'رجالا', 'أعمالا', 'أفعالا', 'أقوالا', 'طوالا',
+  ]);
+
+  for (const tok of arabicTokens) {
+    const bare = tok.replace(/[\u064B-\u065F\u0670]/g, '');
+    if (/^[\u0621-\u064A]$/.test(bare)) {
+      isolatedLetterCount++;
+    }
+    if (/^ة[\u0621-\u064A]{2,}$/.test(bare)) {
+      leadingTaaMarbutaCount++;
+    }
+    if (/^(?:و|ف|ب|ك|ل)?ال[\u0621-\u064A]{2,}/.test(bare)) {
+      normalAlStartCount++;
+    }
+    if (/^[\u0621-\u064A]{3,}لا$/.test(bare) && !VALID_LA_ENDING_WORDS.has(bare)) {
+      reversedAlEndingCount++;
+    }
+  }
+
+  const isolatedLetterRatio = arabicTokens.length > 0 ? isolatedLetterCount / arabicTokens.length : 0;
+
+  let reason = 'ok';
+  let acceptable = true;
+  let score = 100;
+
+  if (puaRatio > 0.04) {
+    acceptable = false;
+    reason = 'pua_font_corruption';
+    score = Math.max(0, Math.round((1 - puaRatio * 5) * 60));
+  } else if (replacementRatio > 0.03) {
+    acceptable = false;
+    reason = 'replacement_or_control_corruption';
+    score = Math.max(0, Math.round((1 - replacementRatio * 6) * 60));
+  } else if (arabicChars >= 25 && arabicTokens.length >= 12 && isolatedLetterRatio > 0.38) {
+    acceptable = false;
+    reason = 'disconnected_arabic_letters';
+    score = Math.max(0, Math.round((1 - isolatedLetterRatio) * 70));
+  } else if (
+    arabicChars >= 20 &&
+    (leadingTaaMarbutaCount >= 3 ||
+      (leadingTaaMarbutaCount >= 2 && arabicTokens.length >= 6 && leadingTaaMarbutaCount / arabicTokens.length >= 0.04) ||
+      (reversedAlEndingCount >= 3 && reversedAlEndingCount > normalAlStartCount * 2) ||
+      (presFormRatio > 0.15 && (leadingTaaMarbutaCount >= 1 || reversedAlEndingCount >= 2)))
+  ) {
+    acceptable = false;
+    reason = 'reversed_arabic_text_layer';
+    score = 15;
+  }
+
+  return {
+    acceptable,
+    score,
+    reason,
+    metrics: {
+      nonWhitespaceChars: totalNonWs,
+      puaRatio: Number(puaRatio.toFixed(4)),
+      replacementRatio: Number(replacementRatio.toFixed(4)),
+      isolatedLetterRatio: Number(isolatedLetterRatio.toFixed(4)),
+      leadingTaaMarbutaCount,
+      reversedAlEndingCount,
+      normalAlStartCount,
+    },
+  };
 }
 
 export function countArabicCharactersCore(text) {
@@ -438,13 +580,13 @@ export function explodeMultipleChoicesCore(text) {
       result.push(rawLine);
       continue;
     }
-    const quranSpans = [];
-    for (const qm of line.matchAll(/﴿[^﴾\n]+﴾/g)) {
-      quranSpans.push([qm.index || 0, (qm.index || 0) + qm[0].length]);
+    const protectedSpans = [];
+    for (const pm of line.matchAll(/﴿[^﴾\n]+﴾|\$\$[^$\n]+\$\$|\$[^$\n]+\$|`[^`\n]+`|\[[^\]\n]+\]|\(\s*[+-]?\s*[٠-٩\dأابجدهوسصع]+[+-]?\s*[،,]\s*[+-]?\s*[٠-٩\dأابجدهوسصع]+[+-]?(?:\s*[،,]\s*[+-]?\s*[٠-٩\dأابجدهوسصع]+[+-]?)?\s*\)|=\s*-\s*[٠-٩\d]+/g)) {
+      protectedSpans.push([pm.index || 0, (pm.index || 0) + pm[0].length]);
     }
-    const isInsideQuran = (idx) => quranSpans.some(([s, e]) => idx >= s && idx < e);
+    const isInsideProtected = (idx) => protectedSpans.some(([s, e]) => idx >= s && idx < e);
     const matches = [...line.matchAll(multiChoicePattern)].filter(
-      (m) => !isInsideQuran(m.index || 0)
+      (m) => !isInsideProtected(m.index || 0)
     );
     if (matches.length >= 2) {
       let remaining = line;
@@ -470,6 +612,204 @@ export function explodeMultipleChoicesCore(text) {
     }
   }
   return result.join('\n');
+}
+
+const MCQ_CHOICE_LINE_RE =
+  /^(?:\*\*)?(?:\(\s*(أ|ا|ب|ج|د|هـ|[a-dA-D])\s*\)|(أ|ا|ب|ج|د|هـ|[a-dA-D])\s*[)\-–—.])(?:\*\*)?\s+\S/;
+
+function extractMcqChoiceLetter(line) {
+  const trimmed = (line || '').trim();
+  const m = trimmed.match(MCQ_CHOICE_LINE_RE);
+  if (!m) return null;
+  const raw = (m[1] || m[2] || '').trim();
+  if (raw === 'ا') return 'أ';
+  if (/^[A-D]$/.test(raw)) return raw.toLowerCase();
+  return raw;
+}
+
+/**
+ * Complete MCQ structural normalizer:
+ * 1. Repairs inverted text-layer parentheses: `)أ(` -> `(أ)`, `)ب(` -> `(ب)`, `)ج(` -> `(ج)`, `)د(` -> `(د)`, `)١(` -> `(١)`
+ * 2. Explodes glued single-line choices onto discrete vertical lines
+ * 3. Reorders flipped 2x2 RTL/LTR choice grids `(أ) ... (ج) ... (ب) ... (د)` -> `(أ) (ب) (ج) (د)` (and a/c/b/d -> a/b/c/d)
+ */
+export function normalizeMcqStructureCore(markdown) {
+  if (!markdown || typeof markdown !== 'string') return markdown || '';
+  const { masked, vault } = protectDiagramBlocks(markdown);
+
+  // Protect code fences, inline code, and math spans before fixing inverted text-layer choice parens
+  const held = [];
+  let text = masked.replace(
+    /(```[\s\S]*?```|\$\$[\s\S]*?\$\$|(?<!\$)\$(?!\$)[^\$\n]+?\$(?!\$)|`[^`\n]+`)/g,
+    (m) => {
+      const id = `__MCQ_HOLD_${held.length}__`;
+      held.push(m);
+      return id;
+    }
+  );
+
+  // 1. Repair inverted text-layer parentheses `)أ(` -> `(أ)`, `)١(` -> `(١)` (skipping pipe table rows)
+  text = text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('|')) return line;
+      return line.replace(
+        /(^|[\s.،؟:])\)\s*(هـ|[أابجدهوزحط]|[٠-٩\d]{1,2}|[a-dA-D])\s*\((?=\s|$|[أ-يA-Za-z٠-٩\d])/g,
+        '$1($2)'
+      );
+    })
+    .join('\n');
+
+  // 2. Explode glued inline MCQ choices onto separate vertical lines
+  text = explodeMultipleChoicesCore(text);
+
+  // 3. Reorder flipped 2x2 MCQ grids: (أ) (ج) (ب) (د) -> (أ) (ب) (ج) (د), and (a) (c) (b) (d) -> (a) (b) (c) (d)
+  const lines = text.split('\n');
+  const nextNonEmptyIdx = (start) => {
+    for (let k = start; k < lines.length; k++) {
+      if (lines[k].trim()) return k;
+    }
+    return -1;
+  };
+
+  let idx = 0;
+  while (idx < lines.length) {
+    const l0 = extractMcqChoiceLetter(lines[idx]);
+    if (l0 === 'أ' || l0 === 'a') {
+      const i1 = nextNonEmptyIdx(idx + 1);
+      const i2 = i1 >= 0 ? nextNonEmptyIdx(i1 + 1) : -1;
+      const i3 = i2 >= 0 ? nextNonEmptyIdx(i2 + 1) : -1;
+      if (i1 >= 0 && i2 >= 0 && i3 >= 0 && i3 - idx <= 6) {
+        const l1 = extractMcqChoiceLetter(lines[i1]);
+        const l2 = extractMcqChoiceLetter(lines[i2]);
+        const l3 = extractMcqChoiceLetter(lines[i3]);
+        const isFlippedAr = l0 === 'أ' && l1 === 'ج' && l2 === 'ب' && l3 === 'د';
+        const isFlippedEn = l0 === 'a' && l1 === 'c' && l2 === 'b' && l3 === 'd';
+        if (isFlippedAr || isFlippedEn) {
+          const tmp = lines[i1];
+          lines[i1] = lines[i2];
+          lines[i2] = tmp;
+          idx = i3 + 1;
+          continue;
+        }
+      }
+    }
+    idx++;
+  }
+
+  text = lines.join('\n').replace(/__MCQ_HOLD_(\d+)__/g, (_, i) => held[Number(i)] || '');
+  return restoreDiagramBlocks(text, vault);
+}
+
+/**
+ * Audits consecutive MCQ choice blocks for duplicate labels or skipped letters (e.g. missing ب/ج/د).
+ */
+export function auditMcqChoicesCore(markdown) {
+  if (!markdown || typeof markdown !== 'string') {
+    return { totalBlocks: 0, anomaliesCount: 0, warnings: [] };
+  }
+  const lines = markdown.split('\n');
+  const warnings = [];
+  let totalBlocks = 0;
+  let currentBlock = [];
+  let blockStartLine = -1;
+  let emptyGap = 0;
+
+  const flushBlock = () => {
+    if (currentBlock.length >= 2) {
+      totalBlocks++;
+      const seen = new Set();
+      const duplicates = new Set();
+      for (const ch of currentBlock) {
+        if (seen.has(ch)) duplicates.add(ch);
+        seen.add(ch);
+      }
+      if (duplicates.size > 0) {
+        warnings.push({
+          line: blockStartLine + 1,
+          type: 'duplicate_choice',
+          details: `خيارات مكررة (${Array.from(duplicates).join('، ')})`,
+        });
+      }
+      const isArabic = seen.has('أ') || seen.has('ب') || seen.has('ج') || seen.has('د');
+      if (isArabic) {
+        const expectedOrder = ['أ', 'ب', 'ج', 'د'];
+        const maxIdx = Math.max(...currentBlock.map((c) => expectedOrder.indexOf(c)));
+        if (maxIdx >= 2) {
+          const missing = expectedOrder.slice(0, maxIdx + 1).filter((c) => !seen.has(c));
+          if (missing.length > 0) {
+            warnings.push({
+              line: blockStartLine + 1,
+              type: 'missing_choice',
+              details: `خيار ناقص في مجموعة الاختيارات (${missing.join('، ')})`,
+            });
+          }
+        }
+      }
+    }
+    currentBlock = [];
+    blockStartLine = -1;
+    emptyGap = 0;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      emptyGap++;
+      if (emptyGap > 1) flushBlock();
+      continue;
+    }
+    const letter = extractMcqChoiceLetter(trimmed);
+    if (letter) {
+      emptyGap = 0;
+      // Starting a brand new question choice block if we already saw أ/a and now see another أ/a after at least 2 items
+      if ((letter === 'أ' || letter === 'a') && currentBlock.length >= 2 && currentBlock.includes(letter)) {
+        flushBlock();
+      }
+      if (currentBlock.length === 0) blockStartLine = i;
+      currentBlock.push(letter);
+    } else {
+      flushBlock();
+    }
+  }
+  flushBlock();
+
+  return {
+    totalBlocks,
+    anomaliesCount: warnings.length,
+    warnings,
+  };
+}
+
+/**
+ * Post-OCR Cleaning & Quality Gate applied per chunk and before final DOCX compilation:
+ * - Strips residual PUA (\uE000-\uF8FF after mapping known honorifics) and BIDI isolates (\u2066-\u2069)
+ * - Applies NFKC normalization and collapses stacked duplicate diacritics
+ * - Normalizes MCQ structure (inverted parens, inline choice explosion, 2x2 grid reordering)
+ * - Removes redundant/stacked `---PAGE_BREAK---` markers before/after empty headings to prevent blank Word pages
+ */
+export function runPostOcrCleaningGateCore(markdown) {
+  if (!markdown || typeof markdown !== 'string') return markdown || '';
+  const { masked, vault } = protectDiagramBlocks(markdown);
+
+  let cleaned = toStandardArabicCore(masked);
+  cleaned = normalizeMcqStructureCore(cleaned);
+
+  // Page-break hygiene: collapse stacked/empty page breaks and prevent empty blank pages
+  cleaned = cleaned
+    // Collapse multiple consecutive page breaks separated only by whitespace
+    .replace(/(?:---PAGE_BREAK---\s*){2,}/g, '---PAGE_BREAK---\n\n')
+    // Remove leading page breaks at start of document/chunk
+    .replace(/^(?:\s*---PAGE_BREAK---\s*)+/, '')
+    // Remove trailing page breaks at end of document/chunk
+    .replace(/(?:\s*---PAGE_BREAK---\s*)+$/, '')
+    // Prevent a redundant page break immediately following a standalone heading with no body text
+    .replace(/(^#{1,2}[ \t]+[^\n]+)\n{1,3}---PAGE_BREAK---\n{1,3}(?=#{1,2}[ \t]+)/gm, '$1\n\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  return restoreDiagramBlocks(cleaned, vault);
 }
 
 const ARABIC_ORDINAL_WORDS =
@@ -515,6 +855,7 @@ export function stripMarkdownNumberingCore(markdown, options = {}) {
       inCodeFence ||
       !trimmed ||
       trimmed.startsWith('|') ||
+      trimmed.startsWith('![') ||
       trimmed === '---PAGE_BREAK---' ||
       /^(\*{3,}|-{3,}|_{3,})$/.test(trimmed) ||
       /^[-–—]\s*[٠-٩\d]{1,4}\s*[-–—]\s*$/.test(trimmed) ||
@@ -1029,8 +1370,9 @@ export function deglueArabicBoundariesCore(markdown) {
  */
 export function polishBilingualBoundariesCore(markdown) {
   if (!markdown) return '';
+  const { masked: diagMasked, vault: diagVault } = protectDiagramBlocks(markdown);
   const protectedTokens = [];
-  let text = markdown.replace(/(```[\s\S]*?```|`[^`\n]+`|<\/?(?:mark|u|ins|s|sup|sub)(?:\s[^>]*)?>|https?:\/\/[^\s)]+)/gi, (m) => {
+  let text = diagMasked.replace(/(```[\s\S]*?```|`[^`\n]+`|<\/?(?:mark|u|ins|s|sup|sub)(?:\s[^>]*)?>|https?:\/\/[^\s)]+)/gi, (m) => {
     const id = `__BILINGUAL_HOLD_${protectedTokens.length}__`;
     protectedTokens.push(m);
     return id;
@@ -1046,18 +1388,58 @@ export function polishBilingualBoundariesCore(markdown) {
     .replace(/([a-zA-Z0-9]),([\u0600-\u06FF])/g, '$1, $2');
 
   text = text.replace(/__BILINGUAL_HOLD_(\d+)__/g, (_, i) => protectedTokens[Number(i)] || '');
-  return deglueArabicBoundariesCore(text);
+  return restoreDiagramBlocks(deglueArabicBoundariesCore(text), diagVault);
+}
+
+const MARKDOWN_TABLE_SEP_RE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?$/;
+
+/**
+ * Strict Markdown table row heuristic that prevents false-positive tables on prose or math lines
+ * containing absolute value pipes (e.g. `القيمة المطلقة |س| + |ص| = 5`).
+ */
+export function isLikelyMarkdownTableRowCore(trimmedLine, nextTrimmedLine = '', inTable = false) {
+  if (!trimmedLine || trimmedLine.startsWith('#') || trimmedLine.startsWith('>') || trimmedLine.startsWith('```')) {
+    return false;
+  }
+  // Explicit outer-pipe Markdown row (`| a | b |`)
+  if (trimmedLine.startsWith('|') && trimmedLine.endsWith('|') && (trimmedLine.match(/(?<!\\)\|/g) || []).length >= 2) {
+    return true;
+  }
+  if (trimmedLine.startsWith('|') && trimmedLine.includes('|', 1) && (inTable || MARKDOWN_TABLE_SEP_RE.test(nextTrimmedLine))) {
+    return true;
+  }
+
+  const unescapedPipes = (trimmedLine.match(/(?<!\\)\|/g) || []).length;
+  if (unescapedPipes < 2) return false;
+
+  // Reject math / inline code / absolute value expressions like `|س| + |ص| = 5`
+  if (/\$/.test(trimmedLine) || /(?<!\\)\|[^|\s][^|]{0,16}(?<!\\)\|(?:\s*[+\-×÷=<>≤≥]|\s*$)/.test(trimmedLine)) {
+    return false;
+  }
+
+  // Without leading `|`, require either already being inside a table OR a valid separator / matching multi-pipe next row
+  if (inTable) return true;
+  if (MARKDOWN_TABLE_SEP_RE.test(nextTrimmedLine)) return true;
+  if (nextTrimmedLine && !nextTrimmedLine.startsWith('#')) {
+    const nextPipes = (nextTrimmedLine.match(/(?<!\\)\|/g) || []).length;
+    if (nextPipes === unescapedPipes && nextPipes >= 2 && !/\$/.test(nextTrimmedLine)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
  * Pads ragged Markdown tables so every row matches max column count and always has a valid separator row.
  * Preserves existing column alignment markers (:---:, ---:, :---) when present.
+ * Never converts standalone prose/math lines containing `|` into tables.
  */
 export function normalizeMarkdownTablesCore(markdown) {
   if (!markdown || !markdown.includes('|')) return markdown || '';
   const lines = markdown.split('\n');
   const out = [];
   let tableBuf = [];
+  let rawTableBuf = [];
 
   const splitRowCells = (rowLine) => {
     let c = rowLine.trim();
@@ -1068,6 +1450,16 @@ export function normalizeMarkdownTablesCore(markdown) {
 
   const flush = () => {
     if (tableBuf.length === 0) return;
+    // A single non-outer-piped line is never a real Markdown table
+    if (
+      tableBuf.length === 1 &&
+      !(tableBuf[0].startsWith('|') && tableBuf[0].endsWith('|'))
+    ) {
+      out.push(rawTableBuf[0]);
+      tableBuf = [];
+      rawTableBuf = [];
+      return;
+    }
     const parsedRows = tableBuf.map(splitRowCells);
     let existingSep = null;
     const contentRows = [];
@@ -1097,15 +1489,28 @@ export function normalizeMarkdownTablesCore(markdown) {
       }
     }
     tableBuf = [];
+    rawTableBuf = [];
   };
 
-  for (const rawLine of lines) {
+  let inCodeFence = false;
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
     const trimmed = rawLine.trim();
-    const isRow =
-      (trimmed.startsWith('|') && (trimmed.endsWith('|') || trimmed.includes('|', 1))) ||
-      ((trimmed.match(/\|/g) || []).length >= 2 && !trimmed.startsWith('#'));
+    if (trimmed.startsWith('```')) {
+      flush();
+      inCodeFence = !inCodeFence;
+      out.push(rawLine);
+      continue;
+    }
+    if (inCodeFence) {
+      out.push(rawLine);
+      continue;
+    }
+    const nextTrimmed = i + 1 < lines.length ? lines[i + 1].trim() : '';
+    const isRow = isLikelyMarkdownTableRowCore(trimmed, nextTrimmed, tableBuf.length > 0);
     if (isRow) {
       tableBuf.push(trimmed);
+      rawTableBuf.push(rawLine);
     } else {
       flush();
       out.push(rawLine);
@@ -1210,6 +1615,8 @@ export function runStrictQAGatesCore(rawMarkdown) {
   if (nonempty.length === 0) score = 0;
   score = Math.max(0, Math.min(100, score));
 
+  const mcqAudit = auditMcqChoicesCore(text);
+
   return {
     overallPassed: score >= 85 && leakedTags === 0,
     qualityScore: score,
@@ -1222,6 +1629,9 @@ export function runStrictQAGatesCore(rawMarkdown) {
       punctIssuesRemaining: punctIssues,
       hamzaIssuesRemaining: hamzaRemaining,
       leakedTagsCount: leakedTags,
+      mcqBlocksDetected: mcqAudit.totalBlocks,
+      mcqAnomaliesCount: mcqAudit.anomaliesCount,
+      mcqWarnings: mcqAudit.warnings,
     },
     verdictArabic:
       score >= 95
@@ -1283,7 +1693,7 @@ export function auditTextFidelityCore(sourceText, targetMarkdown) {
  */
 export function markdownToPlainTextCore(markdown) {
   if (!markdown) return '';
-  return markdown
+  return stripDiagramsForPlainText(markdown)
     .replace(/---PAGE_BREAK---/g, '\n----------------------------------------\n')
     .replace(/^---\s*$/gm, '\n------------------------\n')
     .replace(/\\text\{([^}]+)\}/g, '$1')
@@ -1316,28 +1726,36 @@ export function runFullRefinementPipeline(rawMarkdown) {
     };
   }
 
-  // Stage 1: Canonical Arabic presentation forms + PUA + mojibake
-  let step1 = toStandardArabicCore(rawMarkdown);
+  // Protect embedded SVG diagrams & cropped raster figures across all text refinement passes
+  const { masked: protectedRaw, vault } = protectDiagramBlocks(rawMarkdown);
 
-  // Stage 2: Structural cleaning (fake math, running headers/footers, normalize exam headings/ayahs before exploding glued MCQs)
+  // Stage 1: Canonical Arabic presentation forms + PUA + BIDI + mojibake + stacked diacritics
+  let step1 = toStandardArabicCore(protectedRaw);
+
+  // Stage 2: Structural cleaning (fake math, running headers/footers, normalize exam headings/ayahs, full MCQ normalization)
   let step2 = unwrapFakeMathCore(step1);
   step2 = pruneRunningHeadersCore(step2);
   step2 = normalizeExamPoetryAndAyahFormattingCore(step2);
-  step2 = explodeMultipleChoicesCore(step2);
+  step2 = normalizeMcqStructureCore(step2);
 
   // Stage 3: Pattern & glued table header repair + bilingual boundary polish + final exam/poetry/ayah pass
   const { text: step3, patternFixes } = cleanKnownPatternsAndTablesCore(step2);
   const step3Exam = normalizeExamPoetryAndAyahFormattingCore(step3);
 
-  // Stage 4: Strict QA Gates audit & automated repairs + presentation-form final pass
-  const qaReport = runStrictQAGatesCore(deglueArabicBoundariesCore(toStandardArabicCore(step3Exam)));
-  const finalMarkdown = qaReport.repairedText;
+  // Stage 4: Strict QA Gates audit & automated repairs + post-OCR page-break hygiene
+  const qaReport = runStrictQAGatesCore(
+    runPostOcrCleaningGateCore(deglueArabicBoundariesCore(toStandardArabicCore(step3Exam)))
+  );
+  const finalMarkdown = restoreDiagramBlocks(qaReport.repairedText, vault);
   const plainText = markdownToPlainTextCore(finalMarkdown);
-  const fidelitySummary = auditTextFidelityCore(rawMarkdown, finalMarkdown);
+  const fidelitySummary = auditTextFidelityCore(
+    stripDiagramsForPlainText(rawMarkdown),
+    stripDiagramsForPlainText(finalMarkdown)
+  );
 
-  const arabicCount = countArabicCharactersCore(finalMarkdown);
-  const latinCount = countLatinCharactersCore(finalMarkdown);
-  const isRtl = isRightToLeftTextCore(finalMarkdown);
+  const arabicCount = countArabicCharactersCore(stripDiagramsForPlainText(finalMarkdown));
+  const latinCount = countLatinCharactersCore(stripDiagramsForPlainText(finalMarkdown));
+  const isRtl = isRightToLeftTextCore(stripDiagramsForPlainText(finalMarkdown));
   const detectedLanguage =
     arabicCount > 10 && latinCount > 10 ? 'Arabic & English' : isRtl ? 'Arabic' : 'English';
 

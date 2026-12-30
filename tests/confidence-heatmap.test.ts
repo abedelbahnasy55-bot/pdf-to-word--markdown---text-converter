@@ -128,4 +128,21 @@ describe('Confidence Heatmap Engine', () => {
     expect(heatmap.blocks[0].reasons.some((r) => r.includes('انقطاع'))).toBe(true);
     expect(heatmap.blocks[1].reasons.some((r) => r.includes('الصفحة 2'))).toBe(true);
   });
+
+  it('never flags embedded base64 diagram payloads containing /// as OCR mojibake', () => {
+    const doc = [
+      '## المجموعة الثانية',
+      '',
+      '![الشكل (١): قضيب متزن](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA///AAA///BBB===)',
+      '',
+      '① القياس الجبري لعزم الازدواج يساوي ١٠ نيوتن.متر.',
+    ].join('\n');
+
+    const heatmap = computeDocumentConfidenceHeatmap(doc, { hasHandwriting: true });
+    const imgBlock = heatmap.blocks.find((b) => b.block.text.includes('data:image/png'));
+    expect(imgBlock).toBeDefined();
+    expect(imgBlock?.level).toBe('high');
+    expect(imgBlock?.confidenceScore).toBeGreaterThanOrEqual(90);
+    expect(heatmap.attentionBlocks.length).toBe(0);
+  });
 });

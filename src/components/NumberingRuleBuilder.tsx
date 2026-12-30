@@ -183,10 +183,10 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h3 className="text-xs sm:text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
               قوالب الترقيم الجاهزة والتخصيص حسب المستوى
             </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
               اختر قالباً جاهزاً أو عدّل كل مستوى بحرية كاملة — يمكنك حفظ إعداداتك لتُطبّق تلقائياً قبل أي تحويل
             </p>
           </div>
@@ -197,7 +197,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                 id="btn-save-default-numbering-rules"
                 type="button"
                 onClick={() => onSaveAsDefault(blueprint)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C354A] bg-white dark:bg-[#161B29] hover:bg-slate-50 dark:hover:bg-[#1E2538] text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-3 py-1.5 rounded-lg border border-[#DDD7CD] dark:border-[#34312C] bg-white dark:bg-[#1C1B18] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#2E2B27] dark:text-[#F2EFE9] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{isDefaultSaved ? 'تم الحفظ كقواعد افتراضية' : 'حفظ كقواعدي قبل التحويل'}</span>
@@ -206,7 +206,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
             <button
               type="button"
               onClick={() => onChange(createDefaultExactBlueprint())}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#262E40] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] text-[#5E584F] dark:text-[#968F83] hover:text-[#171614] dark:hover:text-[#F2EFE9] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
               title="إعادة ضبط القواعد إلى مطابق للأصل 100%"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -225,18 +225,18 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                 onClick={() => handleApplyPreset(preset.id)}
                 className={`p-2.5 rounded-lg border text-right transition-colors cursor-pointer space-y-0.5 ${
                   active
-                    ? 'border-slate-900 dark:border-blue-500 bg-slate-900/5 dark:bg-blue-500/10'
-                    : 'border-slate-200 dark:border-[#22293A] bg-white dark:bg-[#111520] hover:border-slate-400 dark:hover:border-[#36415B]'
+                    ? 'border-[#171614] dark:border-[#56A88B]/35 bg-[#171614]/5 dark:bg-[#56A88B]/10'
+                    : 'border-[#E5E0D8] dark:border-[#22293A] bg-white dark:bg-[#181715] hover:border-[#C8C1B6] dark:hover:border-[#36415B]'
                 }`}
               >
                 <p
                   className={`text-xs font-bold ${
-                    active ? 'text-slate-900 dark:text-blue-300' : 'text-slate-800 dark:text-slate-200'
+                    active ? 'text-[#171614] dark:text-[#56A88B]' : 'text-[#2E2B27] dark:text-[#E5E0D8]'
                   }`}
                 >
                   {preset.shortLabel}
                 </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug line-clamp-2">
+                <p className="text-[10px] text-[#7C7569] dark:text-[#968F83] leading-snug line-clamp-2">
                   {preset.description}
                 </p>
               </button>
@@ -248,17 +248,17 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
       {/* 6 Independent Structural Level Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* Level 1: Exam Headers */}
-        <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-2.5">
+        <div className="p-3.5 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
               1. عناوين الامتحانات والنماذج
             </span>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83] cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(blueprint.levels.examHeaders.resequence)}
                 onChange={(e) => updateLevel('examHeaders', { resequence: e.target.checked })}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>إعادة التسلسل</span>
             </label>
@@ -270,7 +270,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
             ariaLabel="نمط عناوين الامتحانات"
           />
           <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83]">
               <span>يبدأ من:</span>
               <input
                 type="number"
@@ -280,7 +280,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                 onChange={(e) =>
                   updateLevel('examHeaders', { startFrom: Math.max(1, parseInt(e.target.value, 10) || 1) })
                 }
-                className="w-16 px-2 py-1 text-xs font-mono text-center bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+                className="w-16 px-2 py-1 text-xs font-mono text-center bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
               />
             </label>
             {blueprint.levels.examHeaders.style === 'custom' && (
@@ -289,24 +289,24 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                 value={blueprint.levels.examHeaders.customTemplate || ''}
                 onChange={(e) => updateLevel('examHeaders', { customTemplate: e.target.value })}
                 placeholder="مثال: نموذج ({n}) -"
-                className="flex-1 min-w-[140px] px-2.5 py-1 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+                className="flex-1 min-w-[140px] px-2.5 py-1 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
               />
             )}
           </div>
         </div>
 
         {/* Level 2: Main Questions */}
-        <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-2.5">
+        <div className="p-3.5 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
               2. الأسئلة الرئيسية ([السؤال الأول]: ...)
             </span>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83] cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(blueprint.levels.mainQuestions.resequence)}
                 onChange={(e) => updateLevel('mainQuestions', { resequence: e.target.checked })}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>إعادة التسلسل</span>
             </label>
@@ -318,16 +318,16 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
             ariaLabel="نمط الأسئلة الرئيسية"
           />
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83] cursor-pointer">
               <input
                 type="checkbox"
                 checked={blueprint.levels.mainQuestions.resetPerExam !== false}
                 onChange={(e) => updateLevel('mainQuestions', { resetPerExam: e.target.checked })}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>إعادة العدّ مع كل امتحان</span>
             </label>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83]">
               <span>من:</span>
               <input
                 type="number"
@@ -339,7 +339,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                     startFrom: Math.max(1, parseInt(e.target.value, 10) || 1),
                   })
                 }
-                className="w-16 px-2 py-1 text-xs font-mono text-center bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+                className="w-16 px-2 py-1 text-xs font-mono text-center bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
               />
             </label>
             {blueprint.levels.mainQuestions.style === 'custom' && (
@@ -348,24 +348,24 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                 value={blueprint.levels.mainQuestions.customTemplate || ''}
                 onChange={(e) => updateLevel('mainQuestions', { customTemplate: e.target.value })}
                 placeholder="مثال: [السؤال {ord}]:"
-                className="flex-1 min-w-[140px] px-2.5 py-1 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+                className="flex-1 min-w-[140px] px-2.5 py-1 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
               />
             )}
           </div>
         </div>
 
         {/* Level 3: Sub-sections */}
-        <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-2.5">
+        <div className="p-3.5 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
               3. الفروع الفرعية ((أ) ، (ب) ، أولاً:)
             </span>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83] cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(blueprint.levels.subSections.resequence)}
                 onChange={(e) => updateLevel('subSections', { resequence: e.target.checked })}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>إعادة التسلسل</span>
             </label>
@@ -390,24 +390,24 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                 value={blueprint.levels.subSections.customTemplate || ''}
                 onChange={(e) => updateLevel('subSections', { customTemplate: e.target.value })}
                 placeholder="مثال: [{a}]"
-                className="w-36 px-2.5 py-1.5 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+                className="w-36 px-2.5 py-1.5 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
               />
             )}
           </div>
         </div>
 
         {/* Level 4: Numbered Items */}
-        <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-2.5">
+        <div className="p-3.5 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
               4. الفقرات والأسئلة الفرعية (١- ، ٢- ، س١:)
             </span>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83] cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(blueprint.levels.numberedItems.resequence)}
                 onChange={(e) => updateLevel('numberedItems', { resequence: e.target.checked })}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>إعادة التسلسل</span>
             </label>
@@ -426,7 +426,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               ariaLabel="نطاق إعادة عد الفقرات"
               className="flex-1 min-w-[165px]"
             />
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83]">
               <span>من:</span>
               <input
                 type="number"
@@ -438,7 +438,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                     startFrom: Math.max(1, parseInt(e.target.value, 10) || 1),
                   })
                 }
-                className="w-16 px-2 py-1 text-xs font-mono text-center bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+                className="w-16 px-2 py-1 text-xs font-mono text-center bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
               />
             </label>
             {blueprint.levels.numberedItems.style === 'custom' && (
@@ -447,24 +447,24 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                 value={blueprint.levels.numberedItems.customTemplate || ''}
                 onChange={(e) => updateLevel('numberedItems', { customTemplate: e.target.value })}
                 placeholder="مثال: ({n})-"
-                className="w-full px-2.5 py-1 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+                className="w-full px-2.5 py-1 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
               />
             )}
           </div>
         </div>
 
         {/* Level 5: MCQ Choices */}
-        <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-2.5">
+        <div className="p-3.5 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
               5. اختيارات الاختيار من متعدد ((أ)(ب)(ج)(د) / ①②③④)
             </span>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5E584F] dark:text-[#968F83] cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(blueprint.levels.choices.resequence)}
                 onChange={(e) => updateLevel('choices', { resequence: e.target.checked })}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>إعادة التسلسل</span>
             </label>
@@ -481,14 +481,14 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               value={blueprint.levels.choices.customTemplate || ''}
               onChange={(e) => updateLevel('choices', { customTemplate: e.target.value })}
               placeholder="مثال: [{a}] أو {c} -"
-              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-md"
+              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-md"
             />
           )}
         </div>
 
         {/* Level 6: Bullets */}
-        <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-2.5">
-          <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+        <div className="p-3.5 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-2.5">
+          <span className="block text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
             6. النقاط والشرطات (• / - / ▪)
           </span>
           <CustomSelect
@@ -497,7 +497,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
             options={BULLET_OPTIONS}
             ariaLabel="إجراء النقاط والشرطات"
           />
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
             الرموز المتاحة للقوالب المخصصة: <code className="font-mono">{'{n}'}</code> عربي ·{' '}
             <code className="font-mono">{'{en}'}</code> إنجليزي ·{' '}
             <code className="font-mono">{'{a}'}</code> حرف ·{' '}
@@ -508,17 +508,17 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
       </div>
 
       {/* Hygiene & Anomaly Repair Switches */}
-      <div className="p-4 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-3">
-        <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+      <div className="p-4 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-3">
+        <h4 className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
           قواعد الإصلاح التلقائي لعيوب الترقيم وحماية المحتوى
         </h4>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-700 dark:text-slate-300">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#4C4740] dark:text-[#C5BEB3]">
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
               checked={blueprint.hygiene.removeFloatingOrphanQuestions}
               onChange={(e) => updateHygiene('removeFloatingOrphanQuestions', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>حذف أسطر «س١٤:» / «س٥:» الفارغة العائمة فوق الأسئلة</span>
           </label>
@@ -527,7 +527,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               type="checkbox"
               checked={blueprint.hygiene.fixDoublePrefixes}
               onChange={(e) => updateHygiene('fixDoublePrefixes', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>إزالة الازدواجية في نفس السطر (مثل «س٢٥: ١-» ← «١-»)</span>
           </label>
@@ -536,7 +536,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               type="checkbox"
               checked={blueprint.hygiene.repairBrokenChoiceSequences}
               onChange={(e) => updateHygiene('repairBrokenChoiceSequences', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>إصلاح تسلسل الاختيارات المكسور ((أ)(ب)(أ)(ب) أو ٤))</span>
           </label>
@@ -545,7 +545,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               type="checkbox"
               checked={blueprint.hygiene.resequenceDuplicateItemNumbers}
               onChange={(e) => updateHygiene('resequenceDuplicateItemNumbers', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>تصحيح الأرقام المتكررة المتتالية (٤- ثم ٤- ← ٤- ثم ٥-)</span>
           </label>
@@ -554,7 +554,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               type="checkbox"
               checked={blueprint.hygiene.stripStrayTrueFalseParens}
               onChange={(e) => updateHygiene('stripStrayTrueFalseParens', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>حذف أقواس صح/خطأ الفارغة ( ) المتسربة للأسئلة غير صح/خطأ</span>
           </label>
@@ -563,7 +563,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               type="checkbox"
               checked={blueprint.hygiene.stripWordAutoLists}
               onChange={(e) => updateHygiene('stripWordAutoLists', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>تحرير قوائم الترقيم التلقائي لوورد لمنع تغيّرها عند النسخ</span>
           </label>
@@ -572,7 +572,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               type="checkbox"
               checked={blueprint.hygiene.preserveQuranVerses}
               onChange={(e) => updateHygiene('preserveQuranVerses', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>حماية الآيات القرآنية ﴿...﴾ وأرقامها من أي تعديل</span>
           </label>
@@ -581,7 +581,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
               type="checkbox"
               checked={blueprint.hygiene.includeTables}
               onChange={(e) => updateHygiene('includeTables', e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-[#DDD7CD]"
             />
             <span>تطبيق القواعد داخل خلايا الجداول أيضاً</span>
           </label>
@@ -589,12 +589,12 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
       </div>
 
       {/* Custom Literal Prefix Override Rules */}
-      <div className="p-4 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-3">
+      <div className="p-4 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-3">
         <div className="space-y-0.5">
-          <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+          <h4 className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
             قواعد استبدال بادئات مخصصة يدوياً (اختياري)
           </h4>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
             حدد أي بادئة نصية بعينها لاستبدالها بما تريد (أو اترك الاستبدال فارغاً لحذفها) — مثال: استبدال «س١:» بـ «السؤال الأول:»
           </p>
         </div>
@@ -605,20 +605,20 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
             value={newMatchPrefix}
             onChange={(e) => setNewMatchPrefix(e.target.value)}
             placeholder="البادئة الأصلية (مثال: س١:)"
-            className="flex-1 min-w-[160px] px-3 py-1.5 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-lg"
+            className="flex-1 min-w-[160px] px-3 py-1.5 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-lg"
           />
           <input
             type="text"
             value={newReplaceWith}
             onChange={(e) => setNewReplaceWith(e.target.value)}
             placeholder="البديل (اتركه فارغاً للحذف)"
-            className="flex-1 min-w-[160px] px-3 py-1.5 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-lg"
+            className="flex-1 min-w-[160px] px-3 py-1.5 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-lg"
           />
           <button
             type="button"
             disabled={!newMatchPrefix.trim()}
             onClick={handleAddOverride}
-            className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>إضافة قاعدة</span>
@@ -626,7 +626,7 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
         </div>
 
         {(blueprint.customOverrides || []).length > 0 && (
-          <div className="divide-y divide-slate-200/70 dark:divide-[#1E2433] border border-slate-200/80 dark:border-[#1E2433] rounded-lg bg-white dark:bg-[#111520]">
+          <div className="divide-y divide-[#E5E0D8]/70 dark:divide-[#2A2825] border border-[#E5E0D8]/80 dark:border-[#2A2825] rounded-lg bg-white dark:bg-[#181715]">
             {(blueprint.customOverrides || []).map((rule) => (
               <div key={rule.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
                 <label className="inline-flex items-center gap-2 cursor-pointer min-w-0">
@@ -634,20 +634,20 @@ export const NumberingRuleBuilder: React.FC<NumberingRuleBuilderProps> = ({
                     type="checkbox"
                     checked={rule.enabled}
                     onChange={() => handleToggleOverride(rule.id)}
-                    className="rounded border-slate-300"
+                    className="rounded border-[#DDD7CD]"
                   />
-                  <span className="font-mono text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-500/10 px-1.5 py-0.5 rounded">
+                  <span className="font-mono text-[#9F2B1D] dark:text-[#E68A7C] bg-[#FAEEEB] dark:bg-[#2B1714] px-1.5 py-0.5 rounded">
                     {rule.matchPrefix}
                   </span>
-                  <span className="text-slate-400">←</span>
-                  <span className="font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                  <span className="text-[#968F83]">←</span>
+                  <span className="font-mono text-[#1B4D3E] dark:text-[#56A88B] bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 px-1.5 py-0.5 rounded">
                     {rule.replaceWith || 'حذف البادئة'}
                   </span>
                 </label>
                 <button
                   type="button"
                   onClick={() => handleRemoveOverride(rule.id)}
-                  className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                  className="p-1 text-[#968F83] hover:text-[#9F2B1D] dark:hover:text-[#E68A7C] cursor-pointer"
                   aria-label="حذف القاعدة"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

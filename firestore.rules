@@ -29,6 +29,13 @@ service cloud.firestore {
       return isVerifiedOwner() || isRegisteredAdmin();
     }
 
+    function isResourceOwner(ownerUid) {
+      return isSignedIn() && ownerUid == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // ===============================================================
     function isValidAdminVault(data) {
       return data.keys().hasAll([
           'salt',
@@ -74,6 +81,210 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidStylePreset(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'name',
+          'baseKitId',
+          'targetApp',
+          'pageFormat',
+          'cleanDirectFormatting',
+          'overridesJson',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'name',
+          'description',
+          'baseKitId',
+          'targetApp',
+          'pageFormat',
+          'cleanDirectFormatting',
+          'overridesJson',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerUid is string &&
+          data.ownerUid == request.auth.uid &&
+          data.ownerUid.size() >= 4 && data.ownerUid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.baseKitId is string && data.baseKitId.size() >= 1 && data.baseKitId.size() <= 64 &&
+        data.targetApp in ['both', 'word', 'indesign'] &&
+        data.pageFormat in ['A4', 'B5'] &&
+        data.cleanDirectFormatting is bool &&
+        data.overridesJson is string &&
+          data.overridesJson.size() >= 2 &&
+          data.overridesJson.size() <= 32768 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspaceRecord(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'fileName',
+          'operation',
+          'pagesCount',
+          'paragraphsCount',
+          'wordsCount',
+          'readinessPercent',
+          'readinessStatus',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'fileName',
+          'operation',
+          'kitId',
+          'pagesCount',
+          'paragraphsCount',
+          'wordsCount',
+          'readinessPercent',
+          'readinessStatus',
+          'createdAt'
+        ]) &&
+        data.ownerUid is string &&
+          data.ownerUid == request.auth.uid &&
+          data.ownerUid.size() >= 4 && data.ownerUid.size() <= 128 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 240 &&
+        data.operation in ['convert', 'style', 'numbering', 'compile', 'audit'] &&
+        (!('kitId' in data) || (data.kitId is string && data.kitId.size() <= 64)) &&
+        data.pagesCount is int && data.pagesCount >= 0 && data.pagesCount <= 50000 &&
+        data.paragraphsCount is int && data.paragraphsCount >= 0 && data.paragraphsCount <= 500000 &&
+        data.wordsCount is int && data.wordsCount >= 0 && data.wordsCount <= 5000000 &&
+        data.readinessPercent is int && data.readinessPercent >= 0 && data.readinessPercent <= 100 &&
+        data.readinessStatus in ['ready', 'needs_attention', 'blocked'] &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidUsageAnalyticsEvent(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'eventType',
+          'deviceClass',
+          'paragraphsCount',
+          'readinessPercent',
+          'durationMs',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'eventType',
+          'kitId',
+          'deviceClass',
+          'paragraphsCount',
+          'readinessPercent',
+          'durationMs',
+          'createdAt'
+        ]) &&
+        data.ownerUid is string &&
+          data.ownerUid == request.auth.uid &&
+          data.ownerUid.size() >= 4 && data.ownerUid.size() <= 128 &&
+        data.eventType in [
+          'style_applied',
+          'template_inspected',
+          'publish_audit',
+          'conversion_completed',
+          'delivery_zip_exported',
+          'idml_exported',
+          'batch_idml_exported',
+          'pre_publish_autofix',
+          'book_factory_exported',
+          'print_proof_exported'
+        ] &&
+        (!('kitId' in data) || (data.kitId is string && data.kitId.size() <= 64)) &&
+        data.deviceClass in ['desktop', 'tablet', 'mobile'] &&
+        data.paragraphsCount is int && data.paragraphsCount >= 0 && data.paragraphsCount <= 500000 &&
+        data.readinessPercent is int && data.readinessPercent >= 0 && data.readinessPercent <= 100 &&
+        data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 36000000 &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidBookProject(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'title',
+          'kitId',
+          'pageFormat',
+          'chaptersCount',
+          'chaptersJson',
+          'latestVersion',
+          'lastReadinessPercent',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'title',
+          'authorLine',
+          'description',
+          'kitId',
+          'presetId',
+          'pageFormat',
+          'chaptersCount',
+          'chaptersJson',
+          'latestVersion',
+          'lastReadinessPercent',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerUid is string &&
+          data.ownerUid == request.auth.uid &&
+          data.ownerUid.size() >= 4 && data.ownerUid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('authorLine' in data) || (data.authorLine is string && data.authorLine.size() <= 120)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.kitId is string && data.kitId.size() >= 1 && data.kitId.size() <= 64 &&
+        (!('presetId' in data) || (data.presetId is string && data.presetId.size() <= 128)) &&
+        data.pageFormat in ['A4', 'B5'] &&
+        data.chaptersCount is int && data.chaptersCount >= 0 && data.chaptersCount <= 200 &&
+        data.chaptersJson is string &&
+          data.chaptersJson.size() >= 2 &&
+          data.chaptersJson.size() <= 16384 &&
+        data.latestVersion is int && data.latestVersion >= 1 && data.latestVersion <= 10000 &&
+        data.lastReadinessPercent is int && data.lastReadinessPercent >= 0 && data.lastReadinessPercent <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidBookProjectVersion(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'versionNumber',
+          'note',
+          'kitId',
+          'pageFormat',
+          'chaptersCount',
+          'readinessPercent',
+          'actionKind',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'versionNumber',
+          'note',
+          'kitId',
+          'pageFormat',
+          'chaptersCount',
+          'readinessPercent',
+          'actionKind',
+          'createdAt'
+        ]) &&
+        data.ownerUid is string &&
+          data.ownerUid == request.auth.uid &&
+          data.ownerUid.size() >= 4 && data.ownerUid.size() <= 128 &&
+        data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000 &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 240 &&
+        data.kitId is string && data.kitId.size() >= 1 && data.kitId.size() <= 64 &&
+        data.pageFormat in ['A4', 'B5'] &&
+        data.chaptersCount is int && data.chaptersCount >= 0 && data.chaptersCount <= 200 &&
+        data.readinessPercent is int && data.readinessPercent >= 0 && data.readinessPercent <= 100 &&
+        data.actionKind in ['created', 'chapters_updated', 'style_applied', 'book_factory_run', 'proof_exported'] &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
     // ===============================================================
     // Collections
     // ===============================================================
@@ -107,6 +318,113 @@ service cloud.firestore {
         isValidAdminMemberFields(request.resource.data) &&
         request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isVerifiedOwner() && request.auth.uid != uid;
+    }
+
+    match /style_presets/{presetId} {
+      allow get: if isValidId(presetId) &&
+        (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+      allow list: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid || isAuthorizedAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(presetId) &&
+        isValidStylePreset(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(presetId) &&
+        isResourceOwner(resource.data.ownerUid) &&
+        isValidStylePreset(request.resource.data) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'description',
+          'baseKitId',
+          'targetApp',
+          'pageFormat',
+          'cleanDirectFormatting',
+          'overridesJson',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedIn() &&
+        isValidId(presetId) &&
+        (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+    }
+
+    match /workspace_records/{recordId} {
+      allow get: if isValidId(recordId) &&
+        (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+      allow list: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid || isAuthorizedAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(recordId) &&
+        isValidWorkspaceRecord(request.resource.data);
+      allow update: if false;
+      allow delete: if isSignedIn() &&
+        isValidId(recordId) &&
+        (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+    }
+
+    match /usage_analytics/{eventId} {
+      allow get: if isValidId(eventId) &&
+        (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+      allow list: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid || isAuthorizedAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(eventId) &&
+        isValidUsageAnalyticsEvent(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthorizedAdmin() && isValidId(eventId);
+    }
+
+    match /book_projects/{projectId} {
+      allow get: if isValidId(projectId) &&
+        (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+      allow list: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid || isAuthorizedAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(projectId) &&
+        isValidBookProject(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(projectId) &&
+        isResourceOwner(resource.data.ownerUid) &&
+        isValidBookProject(request.resource.data) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title',
+          'authorLine',
+          'description',
+          'kitId',
+          'presetId',
+          'pageFormat',
+          'chaptersCount',
+          'chaptersJson',
+          'latestVersion',
+          'lastReadinessPercent',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedIn() &&
+        isValidId(projectId) &&
+        (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+
+      match /versions/{versionId} {
+        allow get: if isValidId(projectId) && isValidId(versionId) &&
+          (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+        allow list: if isSignedIn() && isValidId(projectId) &&
+          (resource.data.ownerUid == request.auth.uid || isAuthorizedAdmin());
+        allow create: if isSignedIn() &&
+          isValidId(projectId) &&
+          isValidId(versionId) &&
+          exists(/databases/$(database)/documents/book_projects/$(projectId)) &&
+          get(/databases/$(database)/documents/book_projects/$(projectId)).data.ownerUid == request.auth.uid &&
+          isValidBookProjectVersion(request.resource.data);
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+          isValidId(projectId) &&
+          isValidId(versionId) &&
+          (isResourceOwner(resource.data.ownerUid) || isAuthorizedAdmin());
+      }
     }
 
     // Default deny catch-all

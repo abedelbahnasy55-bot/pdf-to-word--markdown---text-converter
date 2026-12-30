@@ -19,6 +19,7 @@ import {
   type CustomNumberingBlueprint,
 } from '../../shared/docxNumberingRulesCore';
 import { exportDocxRequest } from '../api/conversionApi';
+import { rasterizeSvgToPngBrowser } from './svgRasterizerBrowser';
 
 export type {
   TypographyOptions,
@@ -73,7 +74,7 @@ export async function generateDocxBlob(options: DocxExportOptions): Promise<Blob
   };
 
   try {
-    const uint8 = await buildDocxBinary(payload, { docx, JSZip });
+    const uint8 = await buildDocxBinary(payload, { docx, JSZip, svgToPng: rasterizeSvgToPngBrowser });
     const buffer = uint8.buffer.slice(uint8.byteOffset, uint8.byteOffset + uint8.byteLength) as ArrayBuffer;
     return new Blob([buffer], { type: DOCX_MIME });
   } catch (clientErr) {

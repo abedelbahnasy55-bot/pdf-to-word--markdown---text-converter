@@ -24,6 +24,7 @@ import {
   type DocumentRegionBlock,
   type SelectedTextRegion,
 } from '../utils/smartCorrectionRegions';
+import { stripDiagramsForPlainText } from '../../shared/diagramCore';
 
 export interface SmartCorrectionInitialSelection {
   blockRange: [number, number];
@@ -170,7 +171,13 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
     const q = blockSearch.trim().toLowerCase();
     return blocks.filter((b) => {
       if (pageFilter !== 'all' && String(b.pageNumber) !== pageFilter) return false;
-      if (q && !b.text.toLowerCase().includes(q)) return false;
+      if (q) {
+        const searchable =
+          b.text.includes('data:image/') || b.text.includes('```diagram-svg')
+            ? stripDiagramsForPlainText(b.text)
+            : b.text;
+        if (!searchable.toLowerCase().includes(q)) return false;
+      }
       return true;
     });
   }, [blocks, pageFilter, blockSearch]);
@@ -316,12 +323,12 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
   return (
     <div dir="rtl" className="space-y-5">
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-[#1E2433]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#EFECE5] dark:border-[#2A2825]">
         <div className="space-y-1">
-          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+          <h3 className="text-sm sm:text-base font-bold text-[#171614] dark:text-[#F2EFE9] tracking-tight">
             لوحة المعالجة الموضعية وضبط التنسيق والترقيم
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          <p className="text-xs text-[#7C7569] dark:text-[#968F83] leading-relaxed">
             حدد أي فقرات أو منطقة بعينها من المستند المحوّل لإعادة ضبط تنسيقها وترقيمها بدقة عبر النماذج اللغوية مع الحفاظ التام على بقية المستند.
           </p>
         </div>
@@ -331,7 +338,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
             id="btn-smart-correction-undo"
             type="button"
             onClick={handleUndoLastApply}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#161B29] hover:bg-slate-50 dark:hover:bg-[#1E2538] text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="px-3 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#1C1B18] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#4C4740] dark:text-[#E5E0D8] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>تراجع عن آخر تعديل ({undoStack.length})</span>
@@ -340,7 +347,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
       </div>
 
       {appliedNotice && (
-        <div className="p-3 rounded-lg bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-medium flex items-center justify-between gap-2">
+        <div className="p-3 rounded-lg bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 text-[#1B4D3E] dark:text-[#56A88B] text-xs font-medium flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0" />
             <span>{appliedNotice}</span>
@@ -348,7 +355,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
           <button
             type="button"
             onClick={() => setAppliedNotice(null)}
-            className="text-emerald-700/70 hover:text-emerald-900 dark:text-emerald-300 cursor-pointer"
+            className="text-[#1B4D3E]/70 hover:text-[#1B4D3E] dark:text-[#56A88B] cursor-pointer"
             aria-label="إغلاق الإشعار"
           >
             <X className="w-3.5 h-3.5" />
@@ -359,7 +366,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-red-50/80 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 text-xs font-medium flex items-center gap-2"
+          className="p-3 rounded-lg bg-[#FAEEEB] dark:bg-[#2B1714] border border-[#E5B8AE] dark:border-[#5C2921] text-[#9F2B1D] dark:text-[#E68A7C] text-xs font-medium flex items-center gap-2"
         >
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{errorMessage}</span>
@@ -367,13 +374,13 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
       )}
 
       {/* Step 1: Region Selection Workspace */}
-      <div className="p-4 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-3.5">
+      <div className="p-4 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+          <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
             1. حدد المنطقة المراد إعادة معالجتها
           </span>
 
-          <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] p-0.5 text-[11px]">
+          <div className="inline-flex rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] p-0.5 text-[11px]">
             <button
               id="btn-select-method-blocks"
               type="button"
@@ -383,8 +390,8 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
               }}
               className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                 selectionMethod === 'blocks'
-                  ? 'bg-slate-900 dark:bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#171614] dark:bg-[#2E6F5A] text-white'
+                  : 'text-[#5E584F] dark:text-[#C5BEB3] hover:text-[#171614] dark:hover:text-white'
               }`}
             >
               تحديد بالفقرات والكتل
@@ -398,8 +405,8 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
               }}
               className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                 selectionMethod === 'range'
-                  ? 'bg-slate-900 dark:bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#171614] dark:bg-[#2E6F5A] text-white'
+                  : 'text-[#5E584F] dark:text-[#C5BEB3] hover:text-[#171614] dark:hover:text-white'
               }`}
             >
               تحديد حر بالسحب على النص
@@ -412,13 +419,13 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
             {/* Filters & Quick Select Controls */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[180px]">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#968F83] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={blockSearch}
                   onChange={(e) => setBlockSearch(e.target.value)}
                   placeholder="ابحث داخل فقرات المستند..."
-                  className="w-full pr-8 pl-3 py-1.5 text-xs bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#262E40] rounded-lg text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                  className="w-full pr-8 pl-3 py-1.5 text-xs bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2E2C28] rounded-lg text-[#2E2B27] dark:text-[#E5E0D8] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/40"
                 />
               </div>
 
@@ -436,7 +443,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                 type="button"
                 onClick={handleSelectVisiblePageBlocks}
                 disabled={visibleBlocks.length === 0}
-                className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-45"
+                className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#4C4740] dark:text-[#E5E0D8] cursor-pointer disabled:opacity-45"
               >
                 تحديد المعروض ({visibleBlocks.length})
               </button>
@@ -445,19 +452,19 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleClearSelection}
-                  className="px-2.5 py-1.5 text-[11px] font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 cursor-pointer"
+                  className="px-2.5 py-1.5 text-[11px] font-medium text-[#7C7569] hover:text-[#9F2B1D] dark:text-[#968F83] dark:hover:text-[#E68A7C] cursor-pointer"
                 >
                   إلغاء التحديد
                 </button>
               )}
             </div>
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
               اضغط على فقرة للبدء ثم اضغط على فقرة أخرى لتحديد النطاق المتصل بينهما بالكامل.
             </p>
 
             {/* Selectable Document Blocks List */}
-            <div className="max-h-72 overflow-y-auto border border-slate-200/80 dark:border-[#1E2433] rounded-lg divide-y divide-slate-100 dark:divide-[#1E2433] bg-white dark:bg-[#111520]">
+            <div className="max-h-72 overflow-y-auto border border-[#E5E0D8]/80 dark:border-[#2A2825] rounded-lg divide-y divide-[#EFECE5] dark:divide-[#2A2825] bg-white dark:bg-[#181715]">
               {visibleBlocks.length > 0 ? (
                 visibleBlocks.map((block) => {
                   const isSelected = Boolean(
@@ -472,25 +479,25 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                       onClick={() => handleToggleBlock(block.index)}
                       className={`w-full text-right px-3.5 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-blue-50/70 dark:bg-blue-500/15'
-                          : 'hover:bg-slate-50 dark:hover:bg-[#161B29]'
+                          ? 'bg-[#1B4D3E]/10 dark:bg-[#56A88B]/15'
+                          : 'hover:bg-[#FAF8F4] dark:hover:bg-[#1C1B18]'
                       }`}
                     >
                       <span className="mt-0.5 shrink-0">
                         {isSelected ? (
-                          <CheckSquare className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                          <CheckSquare className="w-4 h-4 text-[#1B4D3E] dark:text-[#56A88B]" />
                         ) : (
-                          <Square className="w-4 h-4 text-slate-300 dark:text-slate-600" />
+                          <Square className="w-4 h-4 text-[#C5BEB3] dark:text-[#5E584F]" />
                         )}
                       </span>
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
-                          <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#968F83] dark:text-[#7C7569] tabular-nums">
+                          <span className="font-mono font-semibold text-[#5E584F] dark:text-[#C5BEB3]">
                             #{block.index + 1}
                           </span>
                           <span>صفحة {block.pageNumber}</span>
                           <span>·</span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#191F2E] text-slate-600 dark:text-slate-300 font-medium">
+                          <span className="px-1.5 py-0.5 rounded bg-[#EFECE5] dark:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3] font-medium">
                             {BLOCK_KIND_LABELS[block.kind]}
                           </span>
                           <span>·</span>
@@ -498,18 +505,20 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                         </div>
                         <p
                           dir={isRtl ? 'rtl' : 'ltr'}
-                          className={`text-xs leading-relaxed text-slate-800 dark:text-slate-200 line-clamp-2 whitespace-pre-wrap ${
+                          className={`text-xs leading-relaxed text-[#2E2B27] dark:text-[#E5E0D8] line-clamp-2 whitespace-pre-wrap ${
                             isRtl ? 'text-right' : 'text-left'
                           }`}
                         >
-                          {block.text}
+                          {block.text.includes('data:image/') || block.text.includes('```diagram-svg')
+                            ? stripDiagramsForPlainText(block.text).trim()
+                            : block.text}
                         </p>
                       </div>
                     </button>
                   );
                 })
               ) : (
-                <div className="p-6 text-center text-xs text-slate-400">
+                <div className="p-6 text-center text-xs text-[#968F83]">
                   لا توجد فقرات مطابقة للبحث الحالي.
                 </div>
               )}
@@ -517,7 +526,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
               ظلّل بالماوس أو لوحة المفاتيح أي سطور أو عبارات داخل النص أدناه ثم اضغط «اعتماد التحديد الحالي».
             </p>
             <textarea
@@ -534,10 +543,10 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                   });
                 }
               }}
-              className="w-full h-60 p-3.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] text-xs leading-relaxed text-slate-800 dark:text-slate-200 font-mono-code focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-y"
+              className="w-full h-60 p-3.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] text-xs leading-relaxed text-[#2E2B27] dark:text-[#E5E0D8] font-mono-code focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/40 resize-y"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                 {pendingRange && pendingRange.end > pendingRange.start
                   ? `نطاق مظلّل جاهز للاعتماد: ${pendingRange.end - pendingRange.start} حرف`
                   : 'لم يتم تظليل نص بعد'}
@@ -547,7 +556,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                   <button
                     type="button"
                     onClick={handleClearSelection}
-                    className="px-2.5 py-1.5 text-[11px] font-medium text-slate-500 hover:text-red-600 cursor-pointer"
+                    className="px-2.5 py-1.5 text-[11px] font-medium text-[#7C7569] hover:text-[#9F2B1D] cursor-pointer"
                   >
                     مسح التحديد
                   </button>
@@ -556,7 +565,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                   id="btn-lock-free-selection"
                   type="button"
                   onClick={handleCaptureFreeSelection}
-                  className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] text-white text-xs font-semibold cursor-pointer"
                 >
                   اعتماد التحديد الحالي
                 </button>
@@ -567,34 +576,36 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
 
         {/* Active Region Summary Banner */}
         {activeRegion && (
-          <div className="p-3 rounded-lg bg-white dark:bg-[#111520] border border-blue-200 dark:border-blue-500/30 space-y-1.5">
+          <div className="p-3 rounded-lg bg-white dark:bg-[#181715] border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="font-bold text-blue-800 dark:text-blue-300">
+              <span className="font-bold text-[#1B4D3E] dark:text-[#56A88B]">
                 المنطقة المحددة جاهزة للمعالجة
               </span>
-              <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="text-[#7C7569] dark:text-[#968F83] tabular-nums">
                 {activeRegion.blockCount} كتلة · {activeRegion.wordCount} كلمة · {activeRegion.text.length} حرف
               </span>
             </div>
             <p
               dir={isRtl ? 'rtl' : 'ltr'}
-              className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-3 whitespace-pre-wrap bg-slate-50 dark:bg-[#0B0D12] p-2 rounded"
+              className="text-xs text-[#4C4740] dark:text-[#C5BEB3] leading-relaxed line-clamp-3 whitespace-pre-wrap bg-[#FAF8F4] dark:bg-[#111110] p-2 rounded"
             >
-              {activeRegion.text}
+              {activeRegion.text.includes('data:image/') || activeRegion.text.includes('```diagram-svg')
+                ? stripDiagramsForPlainText(activeRegion.text).trim()
+                : activeRegion.text}
             </p>
           </div>
         )}
       </div>
 
       {/* Step 2: Refinement Goal & Instructions */}
-      <div className="p-4 rounded-xl border border-slate-200/80 dark:border-[#1E2433] bg-[#FBFBF9] dark:bg-[#0D111A] space-y-4">
-        <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+      <div className="p-4 rounded-xl border border-[#E5E0D8]/80 dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] space-y-4">
+        <span className="block text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
           2. إعدادات إعادة المعالجة وضبط التنسيق والترقيم
         </span>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
           <div className="space-y-1.5">
-            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            <label className="block text-[11px] font-semibold text-[#5E584F] dark:text-[#C5BEB3]">
               مسار المعالجة:
             </label>
             <CustomSelect
@@ -605,13 +616,13 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
             />
           </div>
 
-          <div className="space-y-2 pt-1 md:pt-5 text-xs text-slate-700 dark:text-slate-300">
+          <div className="space-y-2 pt-1 md:pt-5 text-xs text-[#4C4740] dark:text-[#C5BEB3]">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={preserveQuranVerses}
                 onChange={(e) => setPreserveQuranVerses(e.target.checked)}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>حماية الآيات القرآنية ﴿...﴾ بالرسم العثماني حرفياً</span>
             </label>
@@ -620,7 +631,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                 type="checkbox"
                 checked={preserveUnderlines}
                 onChange={(e) => setPreserveUnderlines(e.target.checked)}
-                className="rounded border-slate-300"
+                className="rounded border-[#DDD7CD]"
               />
               <span>الحفاظ التام على التسطير &lt;u&gt; والمعادلات الرياضية</span>
             </label>
@@ -630,7 +641,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
         {/* Quick Instruction Presets + Custom Instruction Input */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 ml-1">
+            <span className="text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83] ml-1">
               قوالب سريعة:
             </span>
             {QUICK_INSTRUCTION_PRESETS.map((preset) => (
@@ -638,7 +649,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                 key={preset.label}
                 type="button"
                 onClick={() => setCustomInstruction(preset.text)}
-                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] hover:border-slate-400 dark:hover:border-blue-400 text-[11px] text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] hover:border-[#C8C1B6] dark:hover:border-[#1B4D3E]/25 text-[11px] text-[#4C4740] dark:text-[#C5BEB3] transition-colors cursor-pointer"
               >
                 {preset.label}
               </button>
@@ -651,12 +662,12 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
             value={customInstruction}
             onChange={(e) => setCustomInstruction(e.target.value)}
             placeholder="تعليمات إضافية اختيارية (مثال: اجعل اختيارات المتعدد بالأرقام الدائرية ①②③④ وأعد ترقيم الأسئلة من ١-)..."
-            className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-[#262E40] bg-white dark:bg-[#111520] text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-y"
+            className="w-full p-2.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-white dark:bg-[#181715] text-xs text-[#2E2B27] dark:text-[#E5E0D8] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/40 resize-y"
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 dark:border-[#1E2433]">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5E0D8]/70 dark:border-[#2A2825]">
+          <span className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
             تتم المراجعة والمعاينة (قبل / بعد) بالكامل قبل تعديل أي حرف في المستند الأصلي.
           </span>
 
@@ -665,7 +676,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
             type="button"
             disabled={isProcessing || !activeRegion}
             onClick={() => void handleRunSmartCorrection()}
-            className="px-5 py-2.5 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-45 cursor-pointer transition-colors"
+            className="px-5 py-2.5 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-45 cursor-pointer transition-colors"
           >
             {isProcessing ? (
               <>
@@ -681,25 +692,25 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
 
       {/* Step 3: Side-by-Side Before/After Proposal & Apply */}
       {proposal && (
-        <div className="p-4 sm:p-5 rounded-xl border border-slate-200/90 dark:border-[#242C3E] bg-white dark:bg-[#111520] space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#1E2433]">
+        <div className="p-4 sm:p-5 rounded-xl border border-[#E5E0D8]/90 dark:border-[#2A2825] bg-white dark:bg-[#181715] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EFECE5] dark:border-[#2A2825]">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
+                <span className="text-xs sm:text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
                   نتيجة إعادة المعالجة المقترحة
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded text-[11px] font-semibold tabular-nums border ${
                     proposal.response.metrics.possibleTruncationWarning
-                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
-                      : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                      ? 'bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A] border-[#DFC99B] dark:border-[#5C4A22]'
+                      : 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B] border-[#1B4D3E]/25 dark:border-[#56A88B]/30'
                   }`}
                 >
                   حفظ الكلمات: {proposal.response.metrics.wordRetentionRatio}% (
                   {proposal.response.metrics.originalWords} ← {proposal.response.metrics.correctedWords})
                 </span>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300">
+              <p className="text-xs text-[#5E584F] dark:text-[#C5BEB3]">
                 {proposal.response.summaryArabic}
               </p>
             </div>
@@ -708,7 +719,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setProposal(null)}
-                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262E40] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#191F2E] text-xs font-medium cursor-pointer"
+                className="px-3 py-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] text-[#5E584F] dark:text-[#C5BEB3] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-xs font-medium cursor-pointer"
               >
                 تجاهل
               </button>
@@ -716,7 +727,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                 id="btn-apply-smart-correction"
                 type="button"
                 onClick={handleApplyProposal}
-                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-[#171614] dark:bg-[#2E6F5A] hover:bg-[#2E2B27] dark:hover:bg-[#255A49] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>اعتماد التعديل في المستند</span>
@@ -725,7 +736,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
           </div>
 
           {proposal.response.metrics.possibleTruncationWarning && (
-            <div className="p-3 rounded-lg bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs flex items-center gap-2">
+            <div className="p-3 rounded-lg bg-[#F7F1E3] dark:bg-[#2A2315] border border-[#DFC99B] dark:border-[#5C4A22] text-[#7A541C] dark:text-[#E8C98A] text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>
                 تنبيه مراجعة: عدد الكلمات بعد المعالجة أقل من 85% من النص الأصلي — يرجى مراجعة النص المقترح أدناه قبل اعتماده لضمان عدم فقدان أي عبارة.
@@ -735,10 +746,10 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
 
           {proposal.response.changesList.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <p className="text-[11px] font-bold text-[#5E584F] dark:text-[#C5BEB3]">
                 التعديلات المنفّذة:
               </p>
-              <ul className="list-disc list-inside space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <ul className="list-disc list-inside space-y-1 text-xs text-[#5E584F] dark:text-[#C5BEB3]">
                 {proposal.response.changesList.map((item, idx) => (
                   <li key={idx}>{item}</li>
                 ))}
@@ -749,19 +760,19 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
           {/* Side-by-Side Before & Editable After */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <span className="block text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
                 النص الأصلي قبل المعالجة
               </span>
               <div
                 dir={isRtl ? 'rtl' : 'ltr'}
-                className="h-64 overflow-y-auto p-3 rounded-lg border border-red-200/70 dark:border-red-500/20 bg-red-50/35 dark:bg-red-500/5 text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap"
+                className="h-64 overflow-y-auto p-3 rounded-lg border border-[#E5B8AE] dark:border-[#5C2921] bg-[#FAEEEB] dark:bg-[#2B1714] text-xs leading-relaxed text-[#2E2B27] dark:text-[#E5E0D8] whitespace-pre-wrap"
               >
                 {proposal.region.text}
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <span className="block text-[11px] font-semibold text-[#7C7569] dark:text-[#968F83]">
                 النص المُنقّح (يمكنك التعديل عليه يدوياً قبل الاعتماد)
               </span>
               <textarea
@@ -770,7 +781,7 @@ export const SmartCorrectionPanel: React.FC<SmartCorrectionPanelProps> = ({
                 onChange={(e) =>
                   setProposal((prev) => (prev ? { ...prev, editedText: e.target.value } : null))
                 }
-                className="w-full h-64 p-3 rounded-lg border border-emerald-200/90 dark:border-emerald-500/30 bg-emerald-50/35 dark:bg-emerald-500/5 text-xs leading-relaxed text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 resize-y"
+                className="w-full h-64 p-3 rounded-lg border border-[#1B4D3E]/90 dark:border-[#56A88B]/30 bg-[#1B4D3E]/35 dark:bg-[#56A88B]/5 text-xs leading-relaxed text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/40 resize-y"
               />
             </div>
           </div>

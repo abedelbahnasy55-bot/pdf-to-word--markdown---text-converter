@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CheckCircle2,
   AlertCircle,
@@ -18,10 +18,20 @@ import { SourcesSidebar } from './compiler/SourcesSidebar';
 import { CompilerChatPane } from './compiler/CompilerChatPane';
 import { CompilerArtifactCanvas } from './compiler/CompilerArtifactCanvas';
 import { EditorialMarkdownRenderer } from './EditorialMarkdownRenderer';
+import type { SavedStylePreset } from '../utils/studioFirestoreStore';
+import type { ActiveWorkspaceDocument } from './ActiveDocumentHandoffBar';
+import { resolveKitAndOverridesFromSelection } from './SharedStylePresetPicker';
+import { base64ToIdmlBlob, exportInDesignIdmlRequest } from '../api/docxStylingApi';
+import { fileToBase64 } from '../api/docxNumberingApi';
+import { generateDocxBlob } from '../utils/docxExporter';
+import { safeDownloadBlob } from '../utils/fileDownloader';
 
 interface SmartCompilerWorkspaceProps {
   batchQueue: BatchQueueLightItem[] | null;
   savedItems: SavedConversion[];
+  savedPresets?: SavedStylePreset[];
+  onActiveDocChange?: (doc: ActiveWorkspaceDocument | null) => void;
+  onNotify?: (msg: string) => void;
   onSaveConvertedFile?: (res: ConversionResult, file: File) => Promise<void>;
   onSaveCompiledResult: (res: ConversionResult) => Promise<void>;
   onOpenInFullViewer: (res: ConversionResult) => void;
@@ -30,10 +40,15 @@ interface SmartCompilerWorkspaceProps {
 export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
   batchQueue,
   savedItems,
+  savedPresets = [],
+  onActiveDocChange,
+  onNotify,
   onSaveConvertedFile,
   onSaveCompiledResult,
   onOpenInFullViewer,
 }) => {
+  const [selectedStylePreset, setSelectedStylePreset] = useState<string>('editorial_book');
+  const [isExportingIdml, setIsExportingIdml] = useState(false);
   const compiler = useSmartCompiler({
     batchQueue,
     savedItems,
@@ -43,18 +58,61 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
 
   const activeVersion = compiler.versions[compiler.activeVersionIndex];
 
+  const handleExportIdml = async () => {
+    const resObj = compiler.compiledAnthology?.result;
+    if (!resObj) return;
+    setIsExportingIdml(true);
+    try {
+      const baseName = (resObj.fileName || resObj.title || 'compiled').replace(/\.[^/.]+$/, '');
+      const blob = await generateDocxBlob({
+        title: resObj.title,
+        markdown: resObj.markdown || resObj.plainText || '',
+        isRtl: resObj.textDirection !== 'ltr',
+        fontProfile: compiler.fontProfile,
+      });
+      const docxBase64 = await fileToBase64(blob);
+      const resolved = resolveKitAndOverridesFromSelection(selectedStylePreset, savedPresets);
+      const idmlRes = await exportInDesignIdmlRequest({
+        docxBase64,
+        fileName: `${baseName}.docx`,
+        kitId: resolved.kitId,
+        targetApp: 'indesign',
+        pageFormat: resolved.pageFormat,
+        cleanDirectFormatting: resolved.cleanDirectFormatting,
+        roleOverrides: resolved.roleOverrides,
+      });
+      safeDownloadBlob(base64ToIdmlBlob(idmlRes.idmlBase64), idmlRes.fileName);
+      onActiveDocChange?.({
+        id: `compiler_${Date.now()}`,
+        fileName: `${baseName}.docx`,
+        title: resObj.title,
+        source: 'compiler',
+        docxBase64,
+        markdown: resObj.markdown || resObj.plainText || '',
+        kitId: resolved.kitId,
+        readinessPercent: idmlRes.prePublishAudit.readinessPercent,
+        updatedAt: Date.now(),
+      });
+      onNotify?.(`تم تصدير التجميعة مباشرة إلى InDesign: ${idmlRes.fileName}`);
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'تعذر تصدير التجميعة بصيغة IDML.');
+    } finally {
+      setIsExportingIdml(false);
+    }
+  };
+
   return (
     <div
       dir="rtl"
       className="max-w-[1720px] mx-auto px-3 sm:px-5 py-3 flex flex-col gap-2.5 lg:h-[calc(100dvh-3.75rem)]"
     >
       {/* Unified Razor-Clean Studio Command Bar */}
-      <header className="bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#1E2433] rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+      <header className="bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => compiler.setIsSourcesDrawerOpen((prev) => !prev)}
-            className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300 cursor-pointer transition-colors shrink-0"
+            className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3] cursor-pointer transition-colors shrink-0"
             title={compiler.isSourcesDrawerOpen ? 'طي قائمة المصادر' : 'إظهار قائمة المصادر'}
             aria-label={compiler.isSourcesDrawerOpen ? 'طي قائمة المصادر' : 'إظهار قائمة المصادر'}
           >
@@ -65,16 +123,16 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
             )}
           </button>
 
-          <h1 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+          <h1 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9] truncate">
             استوديو التجميع والتحرير
           </h1>
 
-          <span className="hidden sm:inline text-slate-300 dark:text-slate-600">|</span>
+          <span className="hidden sm:inline text-[#C5BEB3] dark:text-[#5E584F]">|</span>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[#7C7569] dark:text-[#968F83] tabular-nums">
             <span>
               المصادر{' '}
-              <strong className="text-slate-900 dark:text-slate-100">
+              <strong className="text-[#171614] dark:text-[#F2EFE9]">
                 {compiler.selectedSources.length}/{compiler.availableSources.length}
               </strong>
             </span>
@@ -94,15 +152,15 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
             onClick={() => compiler.setIsSearchPanelOpen((v) => !v)}
             className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${
               compiler.isSearchPanelOpen
-                ? 'border-blue-500/70 bg-blue-50/70 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                : 'border-slate-200 dark:border-[#262E40] bg-[#FBFBF9] dark:bg-[#0B0D12] hover:bg-slate-100/70 dark:hover:bg-[#191F2E] text-slate-600 dark:text-slate-300'
+                ? 'border-[#1B4D3E]/70 bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B]'
+                : 'border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#111110] hover:bg-[#EFECE5]/70 dark:hover:bg-[#22201D] text-[#5E584F] dark:text-[#C5BEB3]'
             }`}
           >
             <Search className="w-3.5 h-3.5" />
             <span>بحث دلالي</span>
             <kbd
               dir="ltr"
-              className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-white dark:bg-[#151B28] border border-slate-200 dark:border-[#2A3142] text-slate-500 dark:text-slate-400"
+              className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-white dark:bg-[#1C1B18] border border-[#E5E0D8] dark:border-[#2E2C28] text-[#7C7569] dark:text-[#968F83]"
             >
               Ctrl+K
             </kbd>
@@ -115,7 +173,7 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
                 onClick={() =>
                   compiler.setCanvasMode((m) => (m === 'split' ? 'focus' : 'split'))
                 }
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-xs font-medium text-[#4C4740] dark:text-[#E5E0D8] cursor-pointer transition-colors whitespace-nowrap"
               >
                 {compiler.canvasMode === 'focus' ? (
                   <>
@@ -133,7 +191,7 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={compiler.handleStartFreshCompilation}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>تجميعة جديدة</span>
@@ -172,7 +230,7 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
       {compiler.errorBanner && (
         <div
           role="alert"
-          className="bg-red-50/90 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl px-4 py-2 flex items-center justify-between gap-3 text-xs text-red-800 dark:text-red-300 shrink-0"
+          className="bg-[#FAEEEB] dark:bg-[#2B1714] border border-[#E5B8AE] dark:border-[#5C2921] rounded-xl px-4 py-2 flex items-center justify-between gap-3 text-xs text-[#9F2B1D] dark:text-[#E68A7C] shrink-0"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -189,21 +247,21 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
       )}
 
       {compiler.toastMessage && (
-        <div className="bg-emerald-50/90 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-xl px-4 py-2 flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300 font-medium shrink-0">
+        <div className="bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 border border-[#1B4D3E]/25 dark:border-[#56A88B]/30 rounded-xl px-4 py-2 flex items-center gap-2 text-xs text-[#1B4D3E] dark:text-[#56A88B] font-medium shrink-0">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{compiler.toastMessage}</span>
         </div>
       )}
 
       {/* Mobile Pane Switcher (< lg) */}
-      <div className="lg:hidden grid grid-cols-3 gap-1 bg-slate-200/70 dark:bg-[#151A26] p-1 rounded-xl shrink-0 text-xs">
+      <div className="lg:hidden grid grid-cols-3 gap-1 bg-[#E5E0D8]/70 dark:bg-[#1C1B18] p-1 rounded-xl shrink-0 text-xs">
         <button
           type="button"
           onClick={() => compiler.setMobilePane('sources')}
           className={`py-2 px-2 rounded-lg font-semibold transition-colors cursor-pointer tabular-nums ${
             compiler.mobilePane === 'sources'
-              ? 'bg-white dark:bg-[#111520] text-slate-900 dark:text-slate-100 shadow-2xs'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-white dark:bg-[#181715] text-[#171614] dark:text-[#F2EFE9] shadow-2xs'
+              : 'text-[#5E584F] dark:text-[#968F83]'
           }`}
         >
           المصادر ({compiler.selectedSources.length})
@@ -213,8 +271,8 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
           onClick={() => compiler.setMobilePane('chat')}
           className={`py-2 px-2 rounded-lg font-semibold transition-colors cursor-pointer ${
             compiler.mobilePane === 'chat'
-              ? 'bg-white dark:bg-[#111520] text-slate-900 dark:text-slate-100 shadow-2xs'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-white dark:bg-[#181715] text-[#171614] dark:text-[#F2EFE9] shadow-2xs'
+              : 'text-[#5E584F] dark:text-[#968F83]'
           }`}
         >
           الأوامر والمحادثة
@@ -224,8 +282,8 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
           onClick={() => compiler.setMobilePane('canvas')}
           className={`py-2 px-2 rounded-lg font-semibold transition-colors cursor-pointer ${
             compiler.mobilePane === 'canvas'
-              ? 'bg-white dark:bg-[#111520] text-slate-900 dark:text-slate-100 shadow-2xs'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-white dark:bg-[#181715] text-[#171614] dark:text-[#F2EFE9] shadow-2xs'
+              : 'text-[#5E584F] dark:text-[#968F83]'
           }`}
         >
           المستند المجمّع
@@ -233,7 +291,7 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
       </div>
 
       {/* Unified Single-Elevation Hairline Studio Shell */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-[540px] rounded-xl border border-slate-200 dark:border-[#1E2433] bg-white dark:bg-[#111520] overflow-hidden">
+      <div className="flex-1 flex flex-col lg:flex-row min-h-[540px] rounded-xl border border-[#E5E0D8] dark:border-[#2A2825] bg-white dark:bg-[#181715] overflow-hidden">
         <SourcesSidebar
           mobilePane={compiler.mobilePane}
           isSourcesDrawerOpen={compiler.isSourcesDrawerOpen}
@@ -335,6 +393,11 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
           onExportPlainText={compiler.handleExportPlainText}
           onExportMarkdown={compiler.handleExportMarkdown}
           onExportWord={() => void compiler.handleExportWord()}
+          savedPresets={savedPresets}
+          selectedStylePreset={selectedStylePreset}
+          onChangeStylePreset={setSelectedStylePreset}
+          isExportingIdml={isExportingIdml}
+          onExportIdml={() => void handleExportIdml()}
         />
       </div>
 
@@ -344,19 +407,19 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={`معاينة المصدر: ${compiler.previewingSource.title}`}
-          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#111110]/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => compiler.setPreviewingSourceId(null)}
         >
           <div
-            className="w-full max-w-3xl max-h-[84dvh] bg-white dark:bg-[#111520] border border-slate-200 dark:border-[#232938] rounded-xl flex flex-col overflow-hidden"
+            className="w-full max-w-3xl max-h-[84dvh] bg-white dark:bg-[#181715] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E2433] flex items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-[#E5E0D8] dark:border-[#2A2825] flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                <h3 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9] truncate">
                   {compiler.previewingSource.title}
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                <p className="text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                   {compiler.previewingSource.totalPages} صفحة · {compiler.previewingSource.outlineCount} قسم
                   {compiler.previewingSource.detectedYears.length > 0
                     ? ` · سنوات: ${compiler.previewingSource.detectedYears.join('، ')}`
@@ -367,7 +430,7 @@ export const SmartCompilerWorkspace: React.FC<SmartCompilerWorkspaceProps> = ({
                 type="button"
                 onClick={() => compiler.setPreviewingSourceId(null)}
                 aria-label="إغلاق المعاينة"
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-[#262E40] hover:bg-slate-50 dark:hover:bg-[#191F2E] text-slate-500 cursor-pointer"
+                className="p-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] hover:bg-[#FAF8F4] dark:hover:bg-[#22201D] text-[#7C7569] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

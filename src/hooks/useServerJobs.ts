@@ -172,6 +172,7 @@ export function useServerJobs({
       const direction: 'auto' | 'rtl' | 'ltr' =
         (customOptions as (ConversionOptions & { direction?: 'auto' | 'rtl' | 'ltr' }) | undefined)
           ?.direction || 'auto';
+      const diagramMode = customOptions?.diagramMode || 'auto';
       const pageRange =
         customOptions?.pageRange?.enabled &&
         customOptions.pageRange.startPage >= 1 &&
@@ -233,12 +234,12 @@ export function useServerJobs({
             );
           };
 
-          let res = await submitServerJobFile(entry.file, direction, updateProgress, pageRange);
+          let res = await submitServerJobFile(entry.file, direction, updateProgress, pageRange, diagramMode);
 
           // If single-POST unexpectedly returned 413 from an external proxy, retry transparently via chunked upload
           if (res.payloadTooLarge) {
             const { submitServerJobFileChunked } = await import('../api/serverJobsApi');
-            res = await submitServerJobFileChunked(entry.file, direction, updateProgress, pageRange);
+            res = await submitServerJobFileChunked(entry.file, direction, updateProgress, pageRange, diagramMode);
           }
 
           if (res.ok && res.success) {

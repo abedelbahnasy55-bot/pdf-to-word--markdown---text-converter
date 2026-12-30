@@ -24,6 +24,18 @@ import {
 } from "../shared/arabicPipelineCore.js";
 import { buildDocxBinary, DOCX_MIME, type FontProfileId } from "../shared/typographyDocxCore.js";
 import { buildUnifiedTranscriptionSystemPrompt, buildUnifiedTranscriptionUserPrompt } from "../shared/transcriptionPrompt.js";
+import {
+  normalizeDiagramMode,
+  protectDiagramBlocks,
+  restoreDiagramBlocks,
+  countDiagramsInMarkdown,
+  type DiagramExtractionMode,
+} from "../shared/diagramCore.js";
+import {
+  rasterizeSvgToPngServer,
+  resolveDiagramCropDirectivesInMarkdown,
+  extractHighResSinglePageImageForVision,
+} from "./services/diagramService.js";
 import { sharedModelPool, buildSafeThinkingConfig } from "./modelPool.js";
 import { executeWithModelPool } from "./clients/geminiClient.js";
 import type { GovernanceManager } from "./governanceManager.js";
@@ -83,6 +95,7 @@ export interface BackgroundJobMeta {
   etaSeconds: number | null;
   errorMessage?: string;
   direction: "auto" | "rtl" | "ltr";
+  diagramMode?: DiagramExtractionMode;
   title: string;
   clientId?: string;
   clientIp?: string;
@@ -120,6 +133,8 @@ export interface BackgroundJobResult {
   hasTables: boolean;
   hasMathOrScience: boolean;
   hasHandwriting: boolean;
+  hasDiagrams?: boolean;
+  diagramsCount?: number;
   markdown: string;
   plainText: string;
   sourceExtractText: string;
@@ -469,6 +484,7 @@ export class BackgroundJobManager {
     fileSize: number;
     mimeType: string;
     direction?: "auto" | "rtl" | "ltr";
+    diagramMode?: DiagramExtractionMode;
     pageRange?: JobPageRange;
     totalChunks: number;
     clientId?: string;
@@ -492,6 +508,7 @@ export class BackgroundJobManager {
       mimeType: params.mimeType || "application/pdf",
       fileSize: params.fileSize,
       direction: params.direction === "rtl" || params.direction === "ltr" ? params.direction : "auto",
+      diagramMode: normalizeDiagramMode(params.diagramMode),
       ...(params.pageRange ? { pageRange: params.pageRange } : {}),
       totalChunks: Math.max(1, Math.round(params.totalChunks || 1)),
       receivedChunks: [],
@@ -611,6 +628,7 @@ export class BackgroundJobManager {
       fileName: session.fileName,
       mimeType: sigCheck.detectedMime || session.mimeType,
       direction: session.direction,
+      diagramMode: normalizeDiagramMode(session.diagramMode),
       pageRange: parseJobPageRange(session.pageRange),
       clientId: session.clientId,
       clientIp: session.clientIp,
@@ -630,6 +648,7 @@ export class BackgroundJobManager {
     fileName: string;
     mimeType: string;
     direction?: "auto" | "rtl" | "ltr";
+    diagramMode?: DiagramExtractionMode;
     pageRange?: JobPageRange;
     clientId?: string;
     clientIp?: string;
@@ -661,6 +680,7 @@ export class BackgroundJobManager {
       percentage: 3,
       etaSeconds: null,
       direction: params.direction || "auto",
+      diagramMode: normalizeDiagramMode(params.diagramMode),
       title: baseTitle,
       ...(params.clientId ? { clientId: params.clientId } : {}),
       ...(params.clientIp ? { clientIp: params.clientIp } : {}),
@@ -692,6 +712,7 @@ export class BackgroundJobManager {
     fileName: string;
     mimeType: string;
     direction?: "auto" | "rtl" | "ltr";
+    diagramMode?: DiagramExtractionMode;
     pageRange?: JobPageRange;
     clientId?: string;
     clientIp?: string;
@@ -723,6 +744,7 @@ export class BackgroundJobManager {
       percentage: 3,
       etaSeconds: null,
       direction: params.direction || "auto",
+      diagramMode: normalizeDiagramMode(params.diagramMode),
       title: baseTitle,
       ...(params.clientId ? { clientId: params.clientId } : {}),
       ...(params.clientIp ? { clientIp: params.clientIp } : {}),
@@ -943,7 +965,8 @@ export class BackgroundJobManager {
     mimeType: string,
     fileName: string,
     pageNumbers: number[],
-    underlineHints: PageDetectedUnderlines[]
+    underlineHints: PageDetectedUnderlines[],
+    diagramMode: DiagramExtractionMode = "auto"
   ): Promise<string> {
     const ai = this.getGeminiClient();
     const pageRangeLabel =
@@ -951,11 +974,13 @@ export class BackgroundJobManager {
         ? `Page ${pageNumbers[0]}`
         : `Pages ${pageNumbers[0]}-${pageNumbers[pageNumbers.length - 1]}`;
 
-    const systemInstruction = buildUnifiedTranscriptionSystemPrompt();
+    const safeDiagramMode = normalizeDiagramMode(diagramMode);
+    const systemInstruction = buildUnifiedTranscriptionSystemPrompt({ diagramMode: safeDiagramMode });
     const userPrompt = buildUnifiedTranscriptionUserPrompt({
       fileName,
       pageRangeLabel,
       underlineHints,
+      diagramMode: safeDiagramMode,
     });
 
     const waitMs = sharedModelPool.getEarliestReadyWaitMs();
@@ -963,14 +988,26 @@ export class BackgroundJobManager {
       await new Promise((r) => setTimeout(r, Math.min(65000, waitMs + 1000)));
     }
 
+    const timeoutMs = safeDiagramMode === "off" ? 75000 : 120000;
+
+    let visionMimeType = mimeType;
+    let visionDataBase64 = inlineBase64;
+    if (mimeType === "application/pdf" && pageNumbers.length === 1) {
+      const highResScan = await extractHighResSinglePageImageForVision(Buffer.from(inlineBase64, "base64"));
+      if (highResScan) {
+        visionMimeType = highResScan.mimeType;
+        visionDataBase64 = highResScan.buffer.toString("base64");
+      }
+    }
+
     const outcome = await executeWithModelPool({
       ai,
       maxRounds: 4,
-      timeoutMs: 65000,
+      timeoutMs,
       respectCooldownGate: false,
       pauseBetweenRounds: true,
       pauseBetweenModelsMs: 0,
-      buildTimeoutMessage: (modelName) => `Timeout after 65s on ${modelName}`,
+      buildTimeoutMessage: (modelName) => `Timeout after ${Math.round(timeoutMs / 1000)}s on ${modelName}`,
       generateForModel: async (modelName, client) => {
         const response = await client.models.generateContent({
           model: modelName,
@@ -980,8 +1017,8 @@ export class BackgroundJobManager {
               parts: [
                 {
                   inlineData: {
-                    mimeType,
-                    data: inlineBase64,
+                    mimeType: visionMimeType,
+                    data: visionDataBase64,
                   },
                 },
                 { text: userPrompt },
@@ -991,7 +1028,7 @@ export class BackgroundJobManager {
           config: {
             systemInstruction,
             ...buildSafeThinkingConfig(modelName),
-            maxOutputTokens: 32768,
+            maxOutputTokens: 65536,
           },
         });
         if (!(response?.text || "").trim()) {
@@ -1002,10 +1039,14 @@ export class BackgroundJobManager {
     });
 
     if (outcome.kind === "success") {
-      return outcome.responseText
-        .replace(/^```(?:markdown)?\s*/i, "")
-        .replace(/```\s*$/i, "")
-        .trim();
+      const trimmed = outcome.responseText.trim();
+      if (/^```markdown\b/i.test(trimmed)) {
+        return trimmed.replace(/^```markdown\s*/i, "").replace(/```\s*$/i, "").trim();
+      }
+      if (trimmed.startsWith("```") && !/^```(?:diagram-svg|svg)\b/i.test(trimmed) && trimmed.endsWith("```")) {
+        return trimmed.replace(/^```[a-z]*\s*/i, "").replace(/```\s*$/i, "").trim();
+      }
+      return trimmed;
     }
 
     const lastError = outcome.kind === "failed" ? outcome.lastError : null;
@@ -1044,6 +1085,8 @@ export class BackgroundJobManager {
     let ocrCount = 0;
     let detectedUnderlines: PageDetectedUnderlines[] = [];
 
+    const diagramMode = normalizeDiagramMode(meta.diagramMode);
+
     if (isImage) {
       totalPages = 1;
       meta.totalPages = 1;
@@ -1060,13 +1103,18 @@ export class BackgroundJobManager {
           throw new Error("تم تعطيل معالجة الصور و OCR بالذكاء الاصطناعي مؤقتاً من قِبل المشرف.");
         }
         const mime = meta.mimeType.startsWith("image/") ? meta.mimeType : "image/png";
-        const md = await this.callFreeVisionModel(
+        let md = await this.callFreeVisionModel(
           fileBuffer.toString("base64"),
           mime,
           meta.fileName,
           [1],
-          []
+          [],
+          diagramMode
         );
+        if (diagramMode !== "off" && md.includes("DIAGRAM_CROP")) {
+          const cropped = await resolveDiagramCropDirectivesInMarkdown(md, fileBuffer, mime).catch(() => null);
+          if (cropped) md = cropped.markdown;
+        }
         savedPages["1"] = md;
         this.writeSavedPages(id, savedPages);
       }
@@ -1162,7 +1210,15 @@ export class BackgroundJobManager {
       }
 
       const adaptiveBatchSize =
-        ocrPageNumbers.length > 40 ? 5 : ocrPageNumbers.length > 16 ? 4 : 3;
+        diagramMode !== "off"
+          ? ocrPageNumbers.length <= 20
+            ? 1
+            : 2
+          : ocrPageNumbers.length > 40
+          ? 5
+          : ocrPageNumbers.length > 16
+          ? 4
+          : 3;
       const batches = batchScannedPageNumbers(ocrPageNumbers, adaptiveBatchSize);
       meta.totalPages = targetPageCount;
       meta.digitalPages = digitalCount;
@@ -1229,7 +1285,8 @@ export class BackgroundJobManager {
             batchPages,
             savedPages,
             underlineMap,
-            meta.fileName
+            meta.fileName,
+            diagramMode
           );
           batchDurations.push(Date.now() - batchStart);
 
@@ -1290,17 +1347,20 @@ export class BackgroundJobManager {
     for (let p = finalRangeStart; p <= finalRangeEnd; p++) {
       let pageMd = (savedPages[String(p)] || "").trim();
       if (!pageMd) continue;
-      pageMd = normalizeCombiningUnderlines(pageMd);
-      pageMd = toStandardArabicCore(pageMd);
-      pageMd = polishBilingualBoundariesCore(pageMd);
+      const shieldedPage = protectDiagramBlocks(pageMd);
+      let prosePage = shieldedPage.masked;
+      prosePage = normalizeCombiningUnderlines(prosePage);
+      prosePage = toStandardArabicCore(prosePage);
+      prosePage = polishBilingualBoundariesCore(prosePage);
       const pageUnderlines =
         underlineByPage.get(p) ||
         (effectiveTotalPages === 1 && detectedUnderlines.length > 0
           ? detectedUnderlines.flatMap((u) => u.underlinedPhrases)
           : []);
       if (pageUnderlines.length > 0) {
-        pageMd = applyVerifiedUnderlinesToPageText(pageMd, pageUnderlines, false);
+        prosePage = applyVerifiedUnderlinesToPageText(prosePage, pageUnderlines, false);
       }
+      pageMd = restoreDiagramBlocks(prosePage, shieldedPage.vault);
       orderedPages.push(pageMd);
     }
 
@@ -1309,13 +1369,14 @@ export class BackgroundJobManager {
     const qaRefined = runFullRefinementPipeline(merged);
     const finalMarkdown = sanitizeMarkdownOutput(qaRefined.markdown || merged);
     const plainText = markdownToPlainTextCore(finalMarkdown);
+    const diagramStats = countDiagramsInMarkdown(finalMarkdown);
     totalPages = effectiveTotalPages;
     const isRtl =
       meta.direction === "rtl"
         ? true
         : meta.direction === "ltr"
         ? false
-        : isRightToLeftTextCore(finalMarkdown);
+        : isRightToLeftTextCore(plainText || finalMarkdown);
 
     let docTitle = meta.title || meta.fileName.replace(/\.[^/.]+$/, "");
     const hMatch = finalMarkdown.match(/^#+\s+(.+)$/m);
@@ -1336,10 +1397,12 @@ export class BackgroundJobManager {
       totalPages,
       pageCountEstimate: totalPages,
       totalChunksProcessed: Math.max(1, meta.totalBatches),
-      hasArabicText: /[\u0600-\u06FF]/.test(finalMarkdown),
+      hasArabicText: /[\u0600-\u06FF]/.test(plainText || finalMarkdown),
       hasTables: finalMarkdown.includes("|"),
       hasMathOrScience: /\$|\\frac|\\sqrt|\\vec/.test(finalMarkdown),
       hasHandwriting: ocrCount > 0,
+      hasDiagrams: diagramStats.total > 0,
+      diagramsCount: diagramStats.total,
       markdown: finalMarkdown,
       plainText,
       sourceExtractText: finalMarkdown,
@@ -1352,6 +1415,9 @@ export class BackgroundJobManager {
         digitalCount > 0
           ? `استخراج رقمي فوري مباشر لـ ${digitalCount} صفحة (صفر استهلاك للحصة)`
           : `تفريغ بصري فائق الدقة لـ ${ocrCount} صفحة`,
+        ...(diagramStats.total > 0
+          ? [`استخراج وإعادة رسم ${diagramStats.total} شكلاً ورسماً توضيحياً بدقة عالية`]
+          : []),
         `الاستخراج البنيوي وتوحيد الجداول والفقرات (تطابق ${qaRefined.fidelitySummary.wordFidelityRatio}%)`,
         qaRefined.qaReport.verdictArabic,
       ],
@@ -1403,7 +1469,8 @@ export class BackgroundJobManager {
     pageNumbers: number[],
     savedPages: Record<string, string>,
     underlineMap: Map<number, string[]>,
-    fileName: string
+    fileName: string,
+    diagramMode: DiagramExtractionMode = "auto"
   ): Promise<void> {
     const subDoc = await PDFDocument.create();
     const zeroBased = pageNumbers.map((p) => p - 1);
@@ -1411,7 +1478,8 @@ export class BackgroundJobManager {
     for (const page of copied) subDoc.addPage(page);
 
     const bytes = await subDoc.save();
-    const base64 = Buffer.from(bytes).toString("base64");
+    const subBuffer = Buffer.from(bytes);
+    const base64 = subBuffer.toString("base64");
 
     // Auto-bisect oversized chunks before hitting payload limits
     if (base64.length > 14 * 1024 * 1024 && pageNumbers.length > 1) {
@@ -1421,14 +1489,16 @@ export class BackgroundJobManager {
         pageNumbers.slice(0, mid),
         savedPages,
         underlineMap,
-        fileName
+        fileName,
+        diagramMode
       );
       await this.processPdfPageBatchWithBisection(
         srcPdf,
         pageNumbers.slice(mid),
         savedPages,
         underlineMap,
-        fileName
+        fileName,
+        diagramMode
       );
       return;
     }
@@ -1438,13 +1508,25 @@ export class BackgroundJobManager {
       underlinedPhrases: underlineMap.get(p) || [],
     }));
 
-    const batchMarkdown = await this.callFreeVisionModel(
+    let batchMarkdown = await this.callFreeVisionModel(
       base64,
       "application/pdf",
       fileName,
       pageNumbers,
-      hints
+      hints,
+      diagramMode
     );
+
+    if (diagramMode !== "off" && batchMarkdown.includes("DIAGRAM_CROP")) {
+      const cropped = await resolveDiagramCropDirectivesInMarkdown(
+        batchMarkdown,
+        subBuffer,
+        "application/pdf"
+      ).catch(() => null);
+      if (cropped) {
+        batchMarkdown = cropped.markdown;
+      }
+    }
 
     const rawSplits = batchMarkdown
       .split(/\n*---PAGE_BREAK---\n*/)
@@ -1472,14 +1554,16 @@ export class BackgroundJobManager {
         pageNumbers.slice(0, mid),
         savedPages,
         underlineMap,
-        fileName
+        fileName,
+        diagramMode
       );
       await this.processPdfPageBatchWithBisection(
         srcPdf,
         pageNumbers.slice(mid),
         savedPages,
         underlineMap,
-        fileName
+        fileName,
+        diagramMode
       );
       return;
     }
@@ -1554,6 +1638,7 @@ export function registerBackgroundJobRoutes(
       const directionRaw = String(req.body?.direction || "auto");
       const direction =
         directionRaw === "rtl" || directionRaw === "ltr" ? directionRaw : "auto";
+      const diagramMode = normalizeDiagramMode(req.body?.diagramMode);
       const pageRange = parseJobPageRange(req.body?.pageRange);
       const totalChunks = Math.max(1, Number(req.body?.totalChunks || 1));
 
@@ -1585,6 +1670,7 @@ export function registerBackgroundJobRoutes(
         fileSize,
         mimeType,
         direction,
+        diagramMode,
         pageRange,
         totalChunks,
         clientId: identity?.clientId || caller.clientId,
@@ -1694,6 +1780,7 @@ export function registerBackgroundJobRoutes(
       const directionRaw = String(req.body?.direction || "auto");
       const direction =
         directionRaw === "rtl" || directionRaw === "ltr" ? directionRaw : "auto";
+      const diagramMode = normalizeDiagramMode(req.body?.diagramMode);
       const pageRange = parseJobPageRange(req.body?.pageRange);
 
       if (req.file && req.file.path) {
@@ -1793,6 +1880,7 @@ export function registerBackgroundJobRoutes(
             fileName,
             mimeType,
             direction,
+            diagramMode,
             pageRange,
             ...(ownerClientId ? { clientId: ownerClientId } : {}),
             ...(identity
@@ -1807,6 +1895,7 @@ export function registerBackgroundJobRoutes(
             fileName,
             mimeType,
             direction,
+            diagramMode,
             pageRange,
             ...(ownerClientId ? { clientId: ownerClientId } : {}),
             ...(identity
@@ -1900,7 +1989,7 @@ export function registerBackgroundJobRoutes(
               ? (req.query.fontProfile as FontProfileId)
               : undefined,
         },
-        { docx, JSZip }
+        { docx, JSZip, svgToPng: rasterizeSvgToPngServer }
       );
       const base = (detail.result.fileName || detail.result.title || "document")
         .replace(/\.[^/.]+$/, "")

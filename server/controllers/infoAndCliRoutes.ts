@@ -3,6 +3,7 @@ import path from "path";
 import type { Express } from "express";
 import JSZip from "jszip";
 import { TYPOGRAPHY_PROFILES } from "../../shared/typographyDocxCore.js";
+import { DESIGNER_STYLE_KITS } from "../../shared/docxStylingCore.js";
 import { sharedModelPool } from "../modelPool.js";
 import { getPublicOrigin } from "../config/runtimeConfig.js";
 
@@ -21,6 +22,9 @@ function injectServerOrigin(code: string, origin: string): string {
 const BUNDLE_SCRIPT_FILES: Array<{ name: string; replace: boolean }> = [
   { name: "mcp-server.js", replace: true },
   { name: "batch-runner.js", replace: true },
+  { name: "setup-opencode.mjs", replace: true },
+  { name: "lib/converter.js", replace: true },
+  { name: "lib/docx-builder.js", replace: false },
   { name: "package.json", replace: false },
   { name: "install.sh", replace: false },
   { name: "install.bat", replace: false },
@@ -32,11 +36,18 @@ const BUNDLE_SCRIPT_FILES: Array<{ name: string; replace: boolean }> = [
 
 const BUNDLE_SHARED_SOURCES: Array<{ sourceDir: "shared" | "scripts/shared"; filename: string }> = [
   { sourceDir: "shared", filename: "arabicPipelineCore.js" },
+  { sourceDir: "shared", filename: "diagramCore.js" },
   { sourceDir: "shared", filename: "typographyDocxCore.js" },
   { sourceDir: "shared", filename: "transcriptionPrompt.js" },
   { sourceDir: "scripts/shared", filename: "docxNumberingCore.js" },
   { sourceDir: "scripts/shared", filename: "docxNumberingRulesCore.js" },
   { sourceDir: "scripts/shared", filename: "semanticSearchCore.js" },
+  { sourceDir: "scripts/shared", filename: "docxStylingCore.js" },
+  { sourceDir: "scripts/shared", filename: "indesignIdmlCore.js" },
+  { sourceDir: "scripts/shared", filename: "safeZipCore.js" },
+  { sourceDir: "scripts/shared", filename: "docxPublishWorkbenchCore.js" },
+  { sourceDir: "scripts/shared", filename: "printProofCore.js" },
+  { sourceDir: "scripts/shared", filename: "bookFactoryCore.js" },
 ];
 
 function isPathInsideBase(baseDir: string, candidatePath: string): boolean {
@@ -145,14 +156,21 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
       status: "ok",
       timestamp: new Date().toISOString(),
       mcpSupported: true,
-      mcpVersion: "3.1.0",
+      mcpVersion: "3.7.0",
       cliSupported: true,
       numberingEngineReady: true,
+      stylingEngineReady: true,
+      idmlExportReady: true,
+      idmlInspectorReady: true,
+      batchIdmlExportReady: true,
+      autoFixReady: true,
+      prePublishAuditReady: true,
       smartCorrectionReady: true,
       semanticSearchReady: true,
+      diagramEngineReady: true,
       models: sharedModelPool.getCandidateModels(),
       rateLimitPolicy: "HTTP 429 with retryAfterSeconds",
-      maxChunkPagesRecommended: "2-4 pages",
+      maxChunkPagesRecommended: "1-4 pages (adaptive halving 6->3->1 + per-chunk checkpoints)",
     });
   });
 
@@ -163,7 +181,7 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
 
     res.json({
       name: "PDF Converter API",
-      version: "3.1.0",
+      version: "3.7.0",
       serverOrigin: origin,
       endpoints: {
         health: { method: "GET", path: "/api/health" },
@@ -175,6 +193,16 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
         contextualCheck: { method: "POST", path: "/api/contextual-check" },
         grammarSyntaxCheck: { method: "POST", path: "/api/grammar-syntax-check" },
         exportDocx: { method: "POST", path: "/api/export-docx" },
+        docxStylesKits: { method: "GET", path: "/api/docx/styles/kits" },
+        docxStylesAnalyze: { method: "POST", path: "/api/docx/styles/analyze" },
+        docxStylesInspectTemplate: { method: "POST", path: "/api/docx/styles/inspect-template" },
+        docxStylesApply: { method: "POST", path: "/api/docx/styles/apply" },
+        docxStylesExportIdml: { method: "POST", path: "/api/docx/styles/export-idml" },
+        docxStylesInspectIdml: { method: "POST", path: "/api/docx/styles/inspect-idml" },
+        docxStylesBatchExport: { method: "POST", path: "/api/docx/styles/batch-export" },
+        docxPublishAudit: { method: "POST", path: "/api/docx/publish-audit" },
+        docxPublishAutofix: { method: "POST", path: "/api/docx/publish-autofix" },
+        studioAnalyticsSummary: { method: "GET", path: "/api/analytics/studio-summary" },
         docxNumberingScan: { method: "POST", path: "/api/docx/numbering/scan" },
         docxNumberingApplyRules: { method: "POST", path: "/api/docx/numbering/apply-rules" },
         docxNumberingStrip: { method: "POST", path: "/api/docx/numbering/strip" },
@@ -205,6 +233,7 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
           options: {
             direction: "Optional 'rtl' | 'ltr' | 'auto'. Default: 'rtl'.",
             preserveHandwriting: "Optional boolean. Default: true.",
+            diagramMode: "Optional 'auto' | 'svg' | 'crop' | 'off'. Default: 'auto' (vector SVG reconstruction + precision source cropping).",
           },
         },
         responseSuccessSchema: {
@@ -215,11 +244,13 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
             textDirection: "rtl | ltr",
             pageCountEstimate: "number",
             markdown:
-              "string (pristine verbatim Markdown with authentic Uthmani Quran in ﴿...﴾, underlined <u>...</u>, and tables)",
+              "string (pristine verbatim Markdown with authentic Uthmani Quran in ﴿...﴾, underlined <u>...</u>, tables, vector SVG diagrams, and cropped figures)",
             plainText: "string",
             hasArabicText: "boolean",
             hasTables: "boolean",
             hasMathOrScience: "boolean",
+            hasDiagrams: "boolean",
+            diagramsCount: "number",
           },
         },
         responseErrorSchema: {
@@ -246,62 +277,78 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
     return res.send(content);
   });
 
-  // MCP & CLI Tools Info (v3.1.0 — 14 Tools · Full Website <-> MCP 1:1 Parity)
+  // MCP & CLI Tools Info (v3.6.0 — 22 Tools · Word/InDesign Semantic Styling + Direct IDML Export/Inspector + Batch Pack + Pre-Publish Auto-Fix)
   app.get("/api/cli/tools-info", (_req, res) => {
     res.json({
       status: "ok",
-      serverVersion: "3.1.0",
+      serverVersion: "3.7.0",
       mcpProtocolVersion: "2024-11-05",
       offlineCapable: true,
       numberingEngineReady: true,
+      stylingEngineReady: true,
+      idmlExportReady: true,
+      idmlInspectorReady: true,
+      batchIdmlExportReady: true,
+      autoFixReady: true,
+      prePublishAuditReady: true,
       smartCorrectionReady: true,
       semanticSearchReady: true,
+      diagramEngineReady: true,
       sharedModulesBundled: BUNDLE_SHARED_SOURCES.map((s) => s.filename),
+      libModulesBundled: ["lib/converter.js", "lib/docx-builder.js"],
+      designerStyleKits: Object.values(DESIGNER_STYLE_KITS).map((k) => ({
+        id: k.id,
+        nameArabic: k.nameArabic,
+        descriptionArabic: k.descriptionArabic,
+        targetApp: k.targetApp,
+        pageFormat: k.pageFormat,
+      })),
       typographyProfiles: Object.values(TYPOGRAPHY_PROFILES),
       tools: [
         {
           name: "scan_books_directory",
           category: "conversion",
           offlineCapable: true,
-          description: "مسح مجلد الكتب وحساب عدد الصفحات والأحجام (PDF / Word / Markdown / Images)",
+          description: "مسح مجلد الكتب وحساب عدد الصفحات والأحجام والمسارات النسبية (PDF / Word / Markdown / Images)",
         },
         {
           name: "convert_book_to_word",
           category: "conversion",
           offlineCapable: true,
           description:
-            "تحويل كتاب محدد إلى مستند Word (.docx) رقمي أولاً ثم بالاستخراج الدقيق مع حفظ الخطوط السفلية <u> وقواعد الترقيم المعايرة",
+            "تحويل كتاب إلى Word (.docx) ببوابة جودة عربي وتقطيع تكيّفي (6→3→1) ونقاط استئناف لكل قطعة مع تحويل الرسومات (SVG/Crop) وحفظ التسطير <u>",
         },
         {
           name: "batch_convert_folder",
           category: "conversion",
           offlineCapable: true,
-          description: "تحويل مجمّع لكامل المجلد مع أرشفة حزم ZIP مجدولة (كل 15 كتاباً) واستئناف ذكي وضبط الترقيم",
+          description:
+            "تحويل مجمّع غير حاجب (Background job_id) لكامل المجلد مع حفظ هيكل المجلدات الفرعية ونقاط استئناف لكل دفعة صفحات وأرشفة ZIP مجدولة",
         },
         {
           name: "get_batch_status",
           category: "jobs",
           offlineCapable: true,
-          description: "متابعة حالة التقدم والاستئناف التلقائي وتقارير الحزم",
+          description: "متابعة فورية لتقدم المهام الخلفية (job_id) وحالة الاستئناف الذري ونقاط التحقق (.checkpoints) وتقارير الحزم",
         },
         {
           name: "audit_and_repair_document",
           category: "conversion",
           offlineCapable: true,
           description:
-            "تدقيق وإصلاح ملفات Markdown أو Word (.docx) محلياً مع حفظ التسطير <u> والأسطر الناعمة <w:br/> وإعادة التصدير بأعلى دقة",
+            "تدقيق وإصلاح ملفات Markdown أو Word (.docx) محلياً مع حفظ الرسومات والتسطير <u> والأسطر الناعمة <w:br/> وإعادة التصدير بأعلى دقة",
         },
         {
           name: "export_markdown_to_docx",
           category: "conversion",
           offlineCapable: true,
-          description: "تحويل فوري دون إنترنت من نص أو ملف Markdown إلى مستند Word (.docx) احترافي ثنائي اللغة",
+          description: "تحويل فوري دون إنترنت من نص أو ملف Markdown إلى مستند Word (.docx) ثنائي اللغة مع دمج الرسومات المتجهية والمقتطعة",
         },
         {
           name: "check_pipeline_health",
           category: "jobs",
           offlineCapable: true,
-          description: "فحص جاهزية السيرفر والوضع المحلي (Offline Fallback) ومحرك الترقيم الذكي وأنساق الخطوط المعتمدة",
+          description: "فحص جاهزية السيرفر والوضع المحلي (Offline Fallback) ومحرك الرسومات والترقيم الذكي وأنساق الخطوط المعتمدة",
         },
         {
           name: "scan_document_numbering",
@@ -351,6 +398,76 @@ export function registerInfoAndCliRoutes(app: Express, projectRoot: string): voi
           offlineCapable: true,
           description:
             "البحث الدلالي واللفظي عبر الكتب والامتحانات (.md / .docx / .pdf) محلياً دون اتصال، أو الاستعلام وبناء خطط وتجميعات الكراسات عبر الخادم",
+        },
+        {
+          name: "inspect_docx_styles",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "تحليل فقرات مستند Word (.docx) وتصنيفها تلقائياً إلى 16 دوراً دلالياً (عناوين، آيات، شعر، أسئلة، اختيارات، حواشٍ) و5 ستايلات حرفية محلياً",
+        },
+        {
+          name: "inspect_template_styles",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "قراءة قوالب المصمم (.docx / .dotx) واستخراج جميع ستايلات الفقرات والحروف من word/styles.xml مع اقتراح خريطة ربط تلقائية",
+        },
+        {
+          name: "apply_docx_styles",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "حقن ستايلات Word و Adobe InDesign الحقيقية (word/styles.xml و <w:pStyle> و <w:rStyle>) وتنظيف التنسيقات المباشرة وحفظ تسطير الإعراب مع إمكانية تصدير حزمة التسليم ZIP شاملة ملف .idml",
+        },
+        {
+          name: "export_indesign_idml",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "تصدير مباشر دون اتصال إلى حزمة Adobe InDesign IDML (.idml) مطابقة 1:1 لستايلات الفقرات والحروف المعتمدة مع World-Ready Composer للغة العربية وحفظ الرسم العثماني وتسطير الإعراب والجداول",
+        },
+        {
+          name: "audit_pre_publish",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "بوابة فحص ما قبل النشر (8 فحوصات حتمية): التغطية بالستايلات، اتجاه RTL، الرسم العثماني، التسطير، الترقيم المزدوج، وجاهزية InDesign",
+        },
+        {
+          name: "autofix_docx_pre_publish",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "إصلاح تلقائي فوري لملفات Word (تنظيف الترقيم المزدوج، تطبيق الستايلات، تنظيف التنسيق المباشر، فرض RTL، وحماية الآيات والتسطير) مع إعادة الفحص والمقارنة قبل/بعد",
+        },
+        {
+          name: "inspect_indesign_idml",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "فحص تفاصيل حزمة Adobe InDesign IDML قبل التنزيل: خريطة الستايلات، الخطوط، عينات الألوان، أبعاد الصفحة، محرك العربية، وإحصائيات القرآن والتسطير والجداول",
+        },
+        {
+          name: "batch_export_styled_word_and_idml",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "تصدير مجمّع لعدة فصول Word (.docx) حتى 20 ملفاً دفعة واحدة بنفس القالب إلى حزمة ZIP منظمة تضم ملفات Word المنسّقة وملفات InDesign IDML وتقارير الجودة",
+        },
+        {
+          name: "run_book_factory",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "مصنع الكتاب بضغطة واحدة: يشغّل إصلاح الترقيم وتطبيق الستايلات وفحص الجودة وتوليد Word و InDesign IDML وإثبات الطباعة PDF HTML في حزمة ZIP موحدة",
+        },
+        {
+          name: "generate_print_proof",
+          category: "styling",
+          offlineCapable: true,
+          description:
+            "توليد إثبات طباعة RTL بصفحات متقابلة (A4/B5) بالهوامش المعكوسة والترويسات وترقيم الصفحات العربي وعلامات القطع للمراجعة كـ PDF",
         },
       ],
     });

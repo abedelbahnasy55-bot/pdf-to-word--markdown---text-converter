@@ -60,5 +60,9 @@ export function resolveParagraphDirection(lineText: string, documentIsRtl: boole
 export function sanitizeXmlString(input: unknown): string;
 export function buildDocxBinary(
   options: BuildDocxOptions,
-  deps: { docx: any; JSZip: any }
+  deps: {
+    docx: any;
+    JSZip: any;
+    svgToPng?: (svg: string, widthPx?: number, heightPx?: number) => Promise<Uint8Array | null>;
+  }
 ): Promise<Uint8Array>;

@@ -23,17 +23,17 @@ export const Badge: React.FC<BadgeProps> = ({
 
   const variantStyles = {
     success:
-      'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30',
+      'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] border border-[#1B4D3E]/25 dark:border-[#56A88B]/30',
     warning:
-      'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30',
+      'bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A] border border-[#DFC99B] dark:border-[#5C4A22]',
     danger:
-      'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/30',
+      'bg-[#FAEEEB] dark:bg-[#2B1714] text-[#9F2B1D] dark:text-[#E68A7C] border border-[#E5B8AE] dark:border-[#5C2921]',
     info:
-      'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30',
+      'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/15 text-[#1B4D3E] dark:text-[#56A88B] border border-[#1B4D3E]/25 dark:border-[#56A88B]/30',
     heritage:
-      'bg-[#F7F2E3] dark:bg-amber-950/30 text-[#0B4F2C] dark:text-amber-300 border border-[#A67C00]/50',
+      'bg-[#F7F2E3] dark:bg-[#2A2315] text-[#0B4F2C] dark:text-[#E8C98A] border border-[#A67C00]/50',
     neutral:
-      'bg-slate-100 dark:bg-[#1E2433] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#2A3142]',
+      'bg-[#EFECE5] dark:bg-[#2A2825] text-[#4C4740] dark:text-[#C5BEB3] border border-[#E5E0D8] dark:border-[#2E2C28]',
   }[variant];
 
   return (

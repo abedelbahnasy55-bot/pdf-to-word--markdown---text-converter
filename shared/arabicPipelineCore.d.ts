@@ -15,8 +15,32 @@ export interface QAReportSummary {
     punctIssuesRemaining: number;
     hamzaIssuesRemaining: number;
     leakedTagsCount: number;
+    mcqBlocksDetected?: number;
+    mcqAnomaliesCount?: number;
+    mcqWarnings?: Array<{ line: number; type: string; details: string }>;
   };
   verdictArabic: string;
+}
+
+export interface TextQualityAssessment {
+  acceptable: boolean;
+  score: number;
+  reason: string;
+  metrics: {
+    nonWhitespaceChars: number;
+    puaRatio: number;
+    replacementRatio: number;
+    isolatedLetterRatio: number;
+    leadingTaaMarbutaCount: number;
+    reversedAlEndingCount: number;
+    normalAlStartCount: number;
+  };
+}
+
+export interface McqAuditReport {
+  totalBlocks: number;
+  anomaliesCount: number;
+  warnings: Array<{ line: number; type: string; details: string }>;
 }
 
 export interface FidelitySummary {
@@ -45,6 +69,7 @@ export interface PoetryLineMatch {
 }
 
 export function toStandardArabicCore(text: string): string;
+export function assessExtractedTextQualityCore(rawText: string): TextQualityAssessment;
 export function countArabicCharactersCore(text: string): number;
 export function countLatinCharactersCore(text: string): number;
 export function isRightToLeftTextCore(text: string): boolean;
@@ -62,6 +87,14 @@ export interface StripMarkdownNumberingOptions {
 }
 
 export function explodeMultipleChoicesCore(text: string): string;
+export function normalizeMcqStructureCore(markdown: string): string;
+export function auditMcqChoicesCore(markdown: string): McqAuditReport;
+export function runPostOcrCleaningGateCore(markdown: string): string;
+export function isLikelyMarkdownTableRowCore(
+  trimmedLine: string,
+  nextTrimmedLine?: string,
+  inTable?: boolean
+): boolean;
 export function stripMarkdownNumberingCore(
   markdown: string,
   options?: StripMarkdownNumberingOptions

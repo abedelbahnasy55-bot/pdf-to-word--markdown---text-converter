@@ -1,16 +1,51 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Navbar } from './components/Navbar';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { Navbar, type StudioViewId } from './components/Navbar';
+import { StudioHomeHub } from './components/StudioHomeHub';
+import {
+  ActiveDocumentHandoffBar,
+  type ActiveWorkspaceDocument,
+} from './components/ActiveDocumentHandoffBar';
 import { Dropzone } from './components/Dropzone';
 import { ProcessingOverlay } from './components/ProcessingOverlay';
-import { OutputViewer } from './components/OutputViewer';
 import { HistoryList } from './components/HistoryList';
 import { HistoryDrawer } from './components/HistoryDrawer';
-import { SmartCompilerWorkspace } from './components/SmartCompilerWorkspace';
-import { WordNumberingStudio } from './components/WordNumberingStudio';
 import { TeamAccessGate } from './components/TeamAccessGate';
-import { AdminConsolePage } from './components/AdminConsolePage';
 import { ServerJobsPanel } from './components/ServerJobsPanel';
 import { BatchQueuePanel } from './components/BatchQueuePanel';
+import { auth } from './lib/firebase';
+
+const WordStylesStudio = lazy(() =>
+  import('./components/WordStylesStudio').then((m) => ({ default: m.WordStylesStudio }))
+);
+const BookFactoryPanel = lazy(() =>
+  import('./components/BookFactoryPanel').then((m) => ({ default: m.BookFactoryPanel }))
+);
+const StudioAnalyticsPublishPage = lazy(() =>
+  import('./components/StudioAnalyticsPublishPage').then((m) => ({
+    default: m.StudioAnalyticsPublishPage,
+  }))
+);
+const OutputViewer = lazy(() =>
+  import('./components/OutputViewer').then((m) => ({ default: m.OutputViewer }))
+);
+const SmartCompilerWorkspace = lazy(() =>
+  import('./components/SmartCompilerWorkspace').then((m) => ({
+    default: m.SmartCompilerWorkspace,
+  }))
+);
+const WordNumberingStudio = lazy(() =>
+  import('./components/WordNumberingStudio').then((m) => ({ default: m.WordNumberingStudio }))
+);
+const AdminConsolePage = lazy(() =>
+  import('./components/AdminConsolePage').then((m) => ({ default: m.AdminConsolePage }))
+);
+import {
+  listStylePresets,
+  signInStudioWithGoogle,
+  signOutStudioUser,
+  type SavedStylePreset,
+} from './utils/studioFirestoreStore';
 import {
   CONVERSION_DEFAULTS,
   ConversionOptions,
@@ -55,7 +90,33 @@ import { AlertCircle, CheckCircle2, Info, AlertTriangle, X } from 'lucide-react'
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
-  const [activeView, setActiveView] = useState<'home' | 'viewer' | 'compiler' | 'numbering'>('home');
+  const [activeView, setActiveView] = useState<StudioViewId>('hub');
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [savedPresets, setSavedPresets] = useState<SavedStylePreset[]>([]);
+  const [selectedPresetForStudio, setSelectedPresetForStudio] = useState<SavedStylePreset | null>(null);
+  const [stylesInitialConversion, setStylesInitialConversion] = useState<ConversionResult | null>(null);
+  const [activeWorkspaceDoc, setActiveWorkspaceDoc] = useState<ActiveWorkspaceDocument | null>(null);
+
+  const publishActiveDoc = useCallback((doc: ActiveWorkspaceDocument | null) => {
+    setActiveWorkspaceDoc(doc);
+  }, []);
+
+  const publishFromConversionResult = useCallback(
+    (res: ConversionResult, source: ActiveWorkspaceDocument['source']) => {
+      const name = res.fileName || `${res.title || 'document'}.docx`;
+      const words = (res.markdown || res.plainText || '').trim().split(/\s+/).filter(Boolean).length;
+      setActiveWorkspaceDoc({
+        id: `${source}_${Date.now()}`,
+        fileName: name.endsWith('.docx') ? name : name.replace(/\.[^/.]+$/, '.docx'),
+        title: res.title || name,
+        source,
+        markdown: res.markdown || res.plainText || '',
+        wordsCount: words,
+        updatedAt: Date.now(),
+      });
+    },
+    []
+  );
 
   const {
     isAdminMode,
@@ -64,7 +125,7 @@ export default function App() {
     isTeamAccessAllowed,
     refreshAuthStatus,
     handleExitAdminMode,
-  } = useTeamAuth(useCallback(() => setActiveView('home'), []));
+  } = useTeamAuth(useCallback(() => setActiveView('hub'), []));
 
   const { clientPolicy, isLoadingPolicy, refreshClientPolicy } = useClientGovernance({
     enabled: isTeamAccessAllowed,
@@ -120,6 +181,47 @@ export default function App() {
       console.error('Failed to refresh history', err);
     }
   }, []);
+
+  const refreshStylePresets = useCallback(async (targetUser: User | null) => {
+    try {
+      const presets = await listStylePresets(targetUser);
+      setSavedPresets(presets);
+    } catch (err) {
+      console.error('Failed to load style presets', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setCloudUser(u);
+      void refreshStylePresets(u);
+    });
+    return () => unsub();
+  }, [refreshStylePresets]);
+
+  const handleStudioSignIn = useCallback(async () => {
+    try {
+      const user = await signInStudioWithGoogle();
+      setCloudUser(user);
+      await refreshStylePresets(user);
+      notify(`تم تسجيل الدخول ومزامنة قوالبك سحابياً (${user.email || 'Google'}).`);
+    } catch (err: any) {
+      if (err?.code !== 'auth/popup-closed-by-user') {
+        setErrorMessage(err?.message || 'تعذر تسجيل الدخول عبر Google.');
+      }
+    }
+  }, [notify, refreshStylePresets]);
+
+  const handleStudioSignOut = useCallback(async () => {
+    try {
+      await signOutStudioUser();
+      setCloudUser(null);
+      await refreshStylePresets(null);
+      notify('تم تسجيل الخروج من المزامنة السحابية.');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'تعذر تسجيل الخروج.');
+    }
+  }, [notify, refreshStylePresets]);
 
   const handleServerJobError = useCallback((msg: string) => {
     setErrorMessage(msg);
@@ -179,7 +281,6 @@ export default function App() {
     handleDownloadFullBatchZip,
     handleExportRemainingQueueManifest,
     handleResumeRemainingBatch,
-    handleRestoreSavedHistoryToBatch,
     handleRetryBatchItem,
     handleRetryFileSelected,
     handleRetryAllFailed,
@@ -249,7 +350,7 @@ export default function App() {
     setIsProcessing(false);
     setProgress(null);
     setErrorMessage(null);
-    setActiveView('home');
+    setActiveView('convert');
   };
 
   const handleResumePausedConversion = () => {
@@ -300,6 +401,7 @@ export default function App() {
       );
 
       setConversionResult(result);
+      publishFromConversionResult(result, 'converter');
       setActiveView('viewer');
       setIsProcessing(false);
       setProgress(null);
@@ -400,6 +502,7 @@ export default function App() {
 
       if (data.result) {
         setConversionResult(data.result);
+        publishFromConversionResult(data.result, 'converter');
         const matchingSaved = savedItems.find((s) => s.fileName === job.fileName);
         setActiveSavedId(matchingSaved?.id || null);
         setActiveView('viewer');
@@ -511,6 +614,7 @@ export default function App() {
 
   const handleViewBatchItemResult = (res: ConversionResult) => {
     setConversionResult(res);
+    publishFromConversionResult(res, 'converter');
     setActiveView('viewer');
   };
 
@@ -522,6 +626,7 @@ export default function App() {
     setErrorMessage(null);
     setProcessingFileName(item.fileName);
     setConversionResult(item.result);
+    publishFromConversionResult(item.result, 'converter');
     setActiveSavedId(item.id);
     setLastActiveId(item.id);
     setActiveView('viewer');
@@ -560,14 +665,14 @@ export default function App() {
     setProgress(null);
     setActiveSavedId(null);
     setLastActiveId(null);
-    setActiveView('home');
+    setActiveView('convert');
   };
 
   if (isCheckingAuth) {
     return (
       <div
         dir="rtl"
-        className="min-h-screen bg-[#FBFBF9] dark:bg-[#0B0D12] text-slate-600 dark:text-slate-300 flex items-center justify-center text-sm font-medium"
+        className="min-h-screen bg-[#F6F4EF] dark:bg-[#111110] text-[#5E584F] dark:text-[#A19A8F] flex items-center justify-center text-sm font-medium"
       >
         جاري تهيئة مساحة العمل...
       </div>
@@ -610,41 +715,70 @@ export default function App() {
       : null;
 
   return (
-    <div className="min-h-screen bg-[#FBFBF9] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors">
+    <div className="min-h-screen bg-[#F6F4EF] dark:bg-[#111110] text-[#171614] dark:text-[#F2EFE9] flex flex-col font-sans transition-colors">
       <Navbar
+        activeView={activeView}
         hasResult={activeView === 'viewer'}
+        onNavigate={(view) => {
+          setErrorMessage(null);
+          if (view === 'styles') {
+            setStylesInitialConversion(null);
+          }
+          setActiveView(view);
+        }}
         onReset={handleResetToNew}
         savedCount={savedItems.length}
         onOpenHistory={() => setIsHistoryDrawerOpen(true)}
         batchCount={batchQueue?.length || 0}
-        onOpenBatch={() => setActiveView('home')}
-        isShowingBatch={activeView === 'home' && Boolean(batchQueue && batchQueue.length > 0)}
-        onRestorePreviousBatch={() => {
-          handleRestoreSavedHistoryToBatch(savedItems);
-          if (savedItems.length > 0) setActiveView('home');
-        }}
-        onOpenSmartCompiler={
-          allowSmartCompiler
-            ? () => setActiveView(activeView === 'compiler' ? 'home' : 'compiler')
-            : undefined
-        }
-        isShowingSmartCompiler={activeView === 'compiler'}
-        onOpenNumberingStudio={() =>
-          setActiveView(activeView === 'numbering' ? 'home' : 'numbering')
-        }
-        isShowingNumberingStudio={activeView === 'numbering'}
+        allowSmartCompiler={allowSmartCompiler}
         theme={theme}
         onToggleTheme={toggleTheme}
         activeServerJobsCount={activeServerJobsCount}
         isAdminMode={isAdminMode}
         onExitAdmin={handleExitAdminMode}
+        userEmail={cloudUser?.email || null}
+        onSignInGoogle={() => void handleStudioSignIn()}
+        onSignOutGoogle={() => void handleStudioSignOut()}
       />
+
+      {!isAdminMode && !isProcessing && activeWorkspaceDoc && activeView !== 'hub' && (
+        <ActiveDocumentHandoffBar
+          doc={activeWorkspaceDoc}
+          activeView={activeView}
+          allowSmartCompiler={allowSmartCompiler}
+          onHandoff={(target) => {
+            setErrorMessage(null);
+            if (target === 'viewer' && activeWorkspaceDoc.markdown && !conversionResult) {
+              setConversionResult({
+                title: activeWorkspaceDoc.title,
+                detectedLanguage: 'العربية',
+                textDirection: 'rtl',
+                hasArabicText: true,
+                hasMathOrScience: false,
+                hasTables: true,
+                hasHandwriting: false,
+                markdown: activeWorkspaceDoc.markdown,
+                plainText: activeWorkspaceDoc.markdown,
+                fileName: activeWorkspaceDoc.fileName,
+                totalPages: 1,
+                totalChunksProcessed: 1,
+                conversionDurationMs: 0,
+                isAutoAudited: false,
+              });
+            }
+            setActiveView(target);
+          }}
+          onClear={() => setActiveWorkspaceDoc(null)}
+        />
+      )}
 
       <main
         className={
           !isAdminMode && activeView === 'compiler'
-            ? 'flex-1 w-full'
-            : 'flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col justify-center'
+            ? 'flex-1 w-full pb-20 md:pb-8'
+            : !isAdminMode && (activeView === 'styles' || activeView === 'factory' || activeView === 'analytics' || activeView === 'hub')
+            ? 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 md:pb-10'
+            : 'flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 md:pb-10 flex flex-col justify-center'
         }
       >
         {/* Global Admin Announcement Banner */}
@@ -653,20 +787,20 @@ export default function App() {
           clientPolicy.announcementBanner.text.trim() && (
             <div
               dir="rtl"
-              className={`max-w-3xl mx-auto w-full mb-5 p-3.5 rounded-xl border flex items-start gap-2.5 shadow-2xs ${
+              className={`max-w-3xl mx-auto w-full mb-5 p-3.5 rounded-lg border flex items-start gap-2.5 ${
                 clientPolicy.announcementBanner.tone === 'danger'
-                  ? 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-800 dark:text-red-200'
+                  ? 'bg-[#FAEEEB] dark:bg-[#2B1714] border-[#E5B8AE] dark:border-[#5C2921] text-[#9F2B1D] dark:text-[#E68A7C]'
                   : clientPolicy.announcementBanner.tone === 'warning'
-                  ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200'
-                  : 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/30 text-blue-900 dark:text-blue-200'
+                  ? 'bg-[#F7F1E3] dark:bg-[#2A2315] border-[#DFC99B] dark:border-[#5C4A22] text-[#7A541C] dark:text-[#E8C98A]'
+                  : 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/12 border-[#1B4D3E]/25 dark:border-[#56A88B]/30 text-[#1B4D3E] dark:text-[#56A88B]'
               }`}
             >
               {clientPolicy.announcementBanner.tone === 'danger' ? (
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
               ) : clientPolicy.announcementBanner.tone === 'warning' ? (
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
               ) : (
-                <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+                <Info className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
               )}
               <p className="text-xs sm:text-sm font-semibold leading-relaxed whitespace-pre-wrap">
                 {clientPolicy.announcementBanner.text}
@@ -676,41 +810,51 @@ export default function App() {
 
         {/* Notification message */}
         {notificationMessage && (
-          <div className="max-w-2xl mx-auto w-full mb-6 p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-3 shadow-xs animate-fadeIn">
+          <div className="max-w-2xl mx-auto w-full mb-6 p-3.5 rounded-lg bg-[#1B4D3E]/10 dark:bg-[#56A88B]/12 border border-[#1B4D3E]/30 dark:border-[#56A88B]/35 text-[#171614] dark:text-[#F2EFE9] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <p className="font-bold text-xs sm:text-sm">{notificationMessage}</p>
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#1B4D3E] dark:text-[#56A88B]" strokeWidth={1.5} />
+              <p className="font-semibold text-xs sm:text-sm">{notificationMessage}</p>
             </div>
             <button
               type="button"
               onClick={() => setNotificationMessage(null)}
-              className="text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-100 p-1 cursor-pointer"
+              className="text-[#5E584F] dark:text-[#A19A8F] hover:text-[#171614] dark:hover:text-[#F2EFE9] p-1 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
         )}
 
         {/* Error message */}
         {errorMessage && (
-          <div className="max-w-2xl mx-auto w-full mb-6 p-4 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 flex items-start justify-between gap-3 shadow-xs">
+          <div className="max-w-2xl mx-auto w-full mb-6 p-4 rounded-lg bg-[#FAEEEB] dark:bg-[#2B1714] border border-[#E5B8AE] dark:border-[#5C2921] text-[#9F2B1D] dark:text-[#E68A7C] flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 shrink-0 text-red-500 dark:text-red-400 mt-0.5" />
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" strokeWidth={1.5} />
               <div className="space-y-1">
-                <p className="font-bold text-sm">تعذر التحويل</p>
-                <p className="text-xs text-red-600 dark:text-red-300 leading-relaxed">{errorMessage}</p>
+                <p className="font-bold text-sm">تعذر إتمام العملية</p>
+                <p className="text-xs opacity-90 leading-relaxed">{errorMessage}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="text-red-600 dark:text-red-300 hover:underline text-xs font-bold cursor-pointer shrink-0"
+              className="hover:underline text-xs font-bold cursor-pointer shrink-0"
             >
               إغلاق
             </button>
           </div>
         )}
 
+        <Suspense
+          fallback={
+            <div
+              dir="rtl"
+              className="py-16 text-center text-xs sm:text-sm font-medium text-[#5E584F] dark:text-[#A19A8F]"
+            >
+              جاري تحميل الاستوديو...
+            </div>
+          }
+        >
         {/* Dedicated Supervisor / Admin Link View (?admin=1 or #admin) */}
         {isAdminMode && (
           <AdminConsolePage
@@ -743,11 +887,84 @@ export default function App() {
           />
         )}
 
+        {/* State 0: Task-First Studio Home Hub */}
+        {!isAdminMode && !isProcessing && activeView === 'hub' && (
+          <StudioHomeHub
+            savedItems={savedItems}
+            serverJobs={serverJobs}
+            savedPresets={savedPresets}
+            allowSmartCompiler={allowSmartCompiler}
+            isSignedIn={Boolean(cloudUser)}
+            userDisplayName={cloudUser?.displayName || cloudUser?.email}
+            onNavigate={(dest) => {
+              if (dest === 'styles') {
+                setStylesInitialConversion(null);
+              }
+              setActiveView(dest);
+            }}
+            onQuickOpenSavedForViewer={handleSelectSavedItem}
+            onQuickOpenSavedForStyles={(item) => {
+              setConversionResult(item.result);
+              setStylesInitialConversion(item.result);
+              publishFromConversionResult(item.result, 'converter');
+              setActiveSavedId(item.id);
+              setActiveView('styles');
+            }}
+            onQuickSelectPreset={(preset) => {
+              setSelectedPresetForStudio(preset);
+              setStylesInitialConversion(null);
+              setActiveView('styles');
+            }}
+            onSignInGoogle={() => void handleStudioSignIn()}
+          />
+        )}
+
+        {/* State 1.5: Word & InDesign Designer Styles Studio */}
+        {!isAdminMode && !isProcessing && activeView === 'styles' && (
+          <WordStylesStudio
+            savedItems={savedItems}
+            initialConversion={stylesInitialConversion}
+            initialPreset={selectedPresetForStudio}
+            savedPresets={savedPresets}
+            cloudUser={cloudUser}
+            activeWorkspaceDoc={activeWorkspaceDoc}
+            onActiveDocChange={publishActiveDoc}
+            onPresetsChanged={() => refreshStylePresets(cloudUser)}
+            onClearInitialConversion={() => setStylesInitialConversion(null)}
+            onNotify={notify}
+          />
+        )}
+
+        {/* State 1.55: One-Click Book Factory & Persistent Book Projects */}
+        {!isAdminMode && !isProcessing && activeView === 'factory' && (
+          <BookFactoryPanel
+            cloudUser={cloudUser}
+            savedPresets={savedPresets}
+            activeWorkspaceDoc={activeWorkspaceDoc}
+            onNotify={notify}
+          />
+        )}
+
+        {/* State 1.6: Real Studio Analytics & Pre-Publish QA Center */}
+        {!isAdminMode && !isProcessing && activeView === 'analytics' && (
+          <StudioAnalyticsPublishPage
+            cloudUser={cloudUser}
+            activeWorkspaceDoc={activeWorkspaceDoc}
+            onActiveDocChange={publishActiveDoc}
+            onSignInGoogle={() => void handleStudioSignIn()}
+            onOpenStylesStudio={() => setActiveView('styles')}
+            onNotify={notify}
+          />
+        )}
+
         {/* State 1.75: Editorial Compilation Studio & Semantic Search */}
         {!isAdminMode && !isProcessing && activeView === 'compiler' && allowSmartCompiler && (
           <SmartCompilerWorkspace
             batchQueue={batchQueue}
             savedItems={savedItems}
+            savedPresets={savedPresets}
+            onActiveDocChange={publishActiveDoc}
+            onNotify={notify}
             onSaveConvertedFile={async (res, file) => {
               await saveToHistory(res, file.name, file.size, res.totalPages || 1);
               await refreshHistoryList();
@@ -760,10 +977,12 @@ export default function App() {
                 res.totalPages || 1
               );
               setActiveSavedId(saved.id);
+              publishFromConversionResult(res, 'compiler');
               await refreshHistoryList();
             }}
             onOpenInFullViewer={(res) => {
               setConversionResult(res);
+              publishFromConversionResult(res, 'compiler');
               setActiveView('viewer');
             }}
           />
@@ -774,6 +993,9 @@ export default function App() {
           <WordNumberingStudio
             savedItems={savedItems}
             initialConversion={conversionResult}
+            activeWorkspaceDoc={activeWorkspaceDoc}
+            savedPresets={savedPresets}
+            onActiveDocChange={publishActiveDoc}
             onNotify={notify}
           />
         )}
@@ -782,8 +1004,10 @@ export default function App() {
         {!isAdminMode && !isProcessing && activeView === 'viewer' && conversionResult && (
           <OutputViewer
             result={conversionResult}
+            savedPresets={savedPresets}
             onUpdateResult={(updated) => {
               setConversionResult(updated);
+              publishFromConversionResult(updated, 'converter');
               void (async () => {
                 if (activeSavedId) {
                   await updateHistoryItem(activeSavedId, updated);
@@ -801,23 +1025,29 @@ export default function App() {
               })();
             }}
             onDownloadSuccess={handleDownloadSuccess}
-            onBackToBatch={() => setActiveView('home')}
+            onBackToBatch={() => setActiveView('convert')}
             onOpenNumberingStudio={() => setActiveView('numbering')}
+            onOpenStylesStudio={() => {
+              setStylesInitialConversion(conversionResult);
+              publishFromConversionResult(conversionResult, 'converter');
+              setActiveView('styles');
+            }}
             batchCount={
               (batchQueue?.filter((b) => b.status === 'done').length || 0) +
               serverJobs.filter((j) => j.status === 'completed').length
             }
           />
         )}
+        </Suspense>
 
-        {/* State 3: Home View */}
-        {!isAdminMode && !isProcessing && activeView === 'home' && (
+        {/* State 3: PDF & Image Conversion Workspace */}
+        {!isAdminMode && !isProcessing && activeView === 'convert' && (
           <div className="space-y-6">
             <div className="text-center space-y-2 max-w-xl mx-auto">
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#171614] dark:text-[#F2EFE9] tracking-tight">
                 تحويل وتفريغ المستندات إلى Word
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#5E584F] dark:text-[#A19A8F] leading-relaxed">
                 استخراج عالي الدقة لملفات PDF والصور إلى مستندات Word منسقة — يستمر في الخلفية على الخادم دون انقطاع
               </p>
             </div>

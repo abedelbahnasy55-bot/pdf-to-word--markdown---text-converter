@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build:cli-shared": "esbuild shared/docxNumberingCore.ts shared/docxNumberingRulesCore.ts shared/semanticSearchCore.ts --bundle --platform=node --format=esm --packages=external --outdir=scripts/shared",
+    "build:cli-shared": "esbuild shared/docxNumberingCore.ts shared/docxNumberingRulesCore.ts shared/docxStylingCore.ts shared/indesignIdmlCore.ts shared/safeZipCore.ts shared/docxPublishWorkbenchCore.ts shared/printProofCore.ts shared/bookFactoryCore.ts shared/semanticSearchCore.ts --bundle --platform=node --format=esm --packages=external --outdir=scripts/shared",
     "build": "npm run build:cli-shared && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist",
@@ -17,6 +17,7 @@
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^3.6.1",
+    "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
     "docx": "^9.7.1",
@@ -39,6 +40,7 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
+    "sharp": "^0.35.6",
     "vite": "^6.2.3"
   },
   "devDependencies": {

@@ -217,11 +217,11 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
   return (
     <div className="space-y-5">
       {/* 1. Emergency Kill Switches */}
-      <section className="p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+      <section className="p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <ShieldAlert className="w-4 h-4 text-[#9F2B1D] dark:text-[#E68A7C]" />
+            <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
               1. مفاتيح الإيقاف الفوري (الطوارئ والصيانة)
             </h2>
           </div>
@@ -235,7 +235,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                   setSiteDisabledMessage(preset.site);
                   setConversionsPausedMessage(preset.conv);
                 }}
-                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] hover:bg-slate-100 dark:hover:bg-[#1B202C] text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                className="px-2.5 py-1 rounded-md border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] hover:bg-[#EFECE5] dark:hover:bg-[#1C1B18] text-[11px] font-semibold text-[#5E584F] dark:text-[#C5BEB3] cursor-pointer"
               >
                 قالب: {preset.label}
               </button>
@@ -248,16 +248,16 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
           <div
             className={`p-4 rounded-lg border space-y-3 ${
               siteEnabled
-                ? 'border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118]'
-                : 'border-red-300 dark:border-red-500/40 bg-red-50/40 dark:bg-red-500/10'
+                ? 'border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311]'
+                : 'border-[#E5B8AE] dark:border-[#5C2921] bg-[#FAEEEB] dark:bg-[#2B1714]'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                <div className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
                   حالة الموقع بالكامل
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] mt-0.5">
                   {siteEnabled
                     ? 'المنصة مفتوحة ومتاحة لجميع المستخدمين'
                     : 'المنصة مغلقة — تظهر شاشة الإغلاق لكل الزوار (مع بقاء لوحة الأدمن مفتوحة)'}
@@ -273,8 +273,8 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   siteEnabled
-                    ? 'bg-red-600 hover:bg-red-700 text-white'
-                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    ? 'bg-[#9F2B1D] hover:bg-[#9F2B1D] text-white'
+                    : 'bg-[#1B4D3E] hover:bg-[#1B4D3E] text-white'
                 }`}
               >
                 <Power className="w-3.5 h-3.5" />
@@ -283,14 +283,14 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+              <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
                 رسالة إغلاق الموقع التي ستظهر للزوار:
               </label>
               <textarea
                 rows={2}
                 value={siteDisabledMessage}
                 onChange={(e) => setSiteDisabledMessage(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-white dark:bg-[#141720] text-xs text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-white dark:bg-[#141720] text-xs text-[#171614] dark:text-[#F2EFE9]"
               />
             </div>
           </div>
@@ -299,16 +299,16 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
           <div
             className={`p-4 rounded-lg border space-y-3 ${
               conversionsEnabled
-                ? 'border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118]'
-                : 'border-amber-300 dark:border-amber-500/40 bg-amber-50/40 dark:bg-amber-500/10'
+                ? 'border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311]'
+                : 'border-[#DFC99B] dark:border-[#5C4A22] bg-[#F7F1E3] dark:bg-[#2A2315]'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                <div className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
                   حالة عمليات التحويل
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] mt-0.5">
                   {conversionsEnabled
                     ? 'التحويل يعمل بشكل طبيعي للجميع'
                     : 'الموقع مفتوح للتصفح، لكن رفع وتحويل الملفات موقوف للجميع'}
@@ -324,8 +324,8 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
                   conversionsEnabled
-                    ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    ? 'bg-[#7A541C] hover:bg-[#7A541C] text-white'
+                    : 'bg-[#1B4D3E] hover:bg-[#1B4D3E] text-white'
                 }`}
               >
                 <Power className="w-3.5 h-3.5" />
@@ -334,14 +334,14 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+              <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
                 رسالة إيقاف التحويل التي ستظهر للمستخدمين:
               </label>
               <textarea
                 rows={2}
                 value={conversionsPausedMessage}
                 onChange={(e) => setConversionsPausedMessage(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-white dark:bg-[#141720] text-xs text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-white dark:bg-[#141720] text-xs text-[#171614] dark:text-[#F2EFE9]"
               />
             </div>
           </div>
@@ -349,20 +349,20 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
       </section>
 
       {/* 2. Global Announcement Banner */}
-      <section className="p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-3">
+      <section className="p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Megaphone className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <Megaphone className="w-4 h-4 text-[#1B4D3E] dark:text-[#56A88B]" />
+            <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
               2. شريط الإعلان والتنبيهات العامة أعلى الموقع
             </h2>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] cursor-pointer">
             <input
               type="checkbox"
               checked={bannerEnabled}
               onChange={(e) => setBannerEnabled(e.target.checked)}
-              className="rounded accent-blue-600"
+              className="rounded accent-[#1B4D3E]"
             />
             <span>إظهار الشريط للزوار</span>
           </label>
@@ -375,7 +375,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
               value={bannerText}
               onChange={(e) => setBannerText(e.target.value)}
               placeholder="مثال: تم تحديث محرك التدقيق القرآني وتصدير Word بنسخة أسرع..."
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100"
+              className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9]"
             />
           </div>
           <div className="md:col-span-3">
@@ -390,10 +390,10 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
       </section>
 
       {/* 3. Feature Flags & Global Quotas */}
-      <section className="p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-4">
+      <section className="p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-4">
         <div className="flex items-center gap-2">
-          <Sliders className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          <Sliders className="w-4 h-4 text-[#5E584F] dark:text-[#968F83]" />
+          <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
             3. تفعيل/تعطيل الميزات والحدود العامة للجميع
           </h2>
         </div>
@@ -425,7 +425,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
           ).map((item) => (
             <label
               key={item.key}
-              className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] cursor-pointer"
+              className="flex items-start gap-2.5 p-3 rounded-lg border border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] cursor-pointer"
             >
               <input
                 type="checkbox"
@@ -433,13 +433,13 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 onChange={(e) =>
                   setFeatureFlags((prev) => ({ ...prev, [item.key]: e.target.checked }))
                 }
-                className="mt-0.5 rounded accent-blue-600"
+                className="mt-0.5 rounded accent-[#1B4D3E]"
               />
               <div>
-                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                <div className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9]">
                   {item.title}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] mt-0.5">
                   {item.desc}
                 </div>
               </div>
@@ -447,9 +447,9 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-[#1F2533]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#EFECE5] dark:border-[#1F2533]">
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+            <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
               أقصى صفحات للملف الواحد (0 = مفتوح)
             </label>
             <input
@@ -463,12 +463,12 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 }))
               }
               dir="ltr"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+              className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono tabular-nums text-[#171614] dark:text-[#F2EFE9]"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+            <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
               أقصى حجم ملف بالميجابايت (0 = مفتوح)
             </label>
             <input
@@ -482,12 +482,12 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 }))
               }
               dir="ltr"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+              className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono tabular-nums text-[#171614] dark:text-[#F2EFE9]"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+            <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
               حد التحويلات اليومي لكل مستخدم
             </label>
             <input
@@ -501,12 +501,12 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 }))
               }
               dir="ltr"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+              className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono tabular-nums text-[#171614] dark:text-[#F2EFE9]"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+            <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
               حد الصفحات اليومي لكل مستخدم
             </label>
             <input
@@ -520,7 +520,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 }))
               }
               dir="ltr"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+              className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono tabular-nums text-[#171614] dark:text-[#F2EFE9]"
             />
           </div>
         </div>
@@ -530,7 +530,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
             type="button"
             disabled={isSaving}
             onClick={() => void handleSaveAll()}
-            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-lg bg-[#1B4D3E] hover:bg-[#153D31] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
             <span>حفظ جميع إعدادات التحكم</span>
@@ -541,16 +541,16 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
       {/* 4. Global IP Blocklist & Admin Password Rotation */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Global IP Blocklist */}
-        <section className="p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-3">
+        <section className="p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Ban className="w-4 h-4 text-red-600 dark:text-red-400" />
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+              <Ban className="w-4 h-4 text-[#9F2B1D] dark:text-[#E68A7C]" />
+              <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums">
                 4. قائمة حظر عناوين IP العامة ({blockedIps.length})
               </h2>
             </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#7C7569] dark:text-[#968F83]">
             يُمنع أي عنوان IP مُدرج هنا من الوصول للمنصة بالكامل حتى من المتصفح الخفي.
           </p>
 
@@ -561,13 +561,13 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
               onChange={(e) => setNewIpInput(e.target.value)}
               placeholder="مثال: 198.51.100.42"
               dir="ltr"
-              className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono text-slate-900 dark:text-slate-100"
+              className="flex-1 px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono text-[#171614] dark:text-[#F2EFE9]"
             />
             <button
               type="button"
               disabled={isSaving || !newIpInput.trim()}
               onClick={() => void handleAddBlockedIp()}
-              className="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+              className="px-3 py-2 rounded-lg bg-[#9F2B1D] hover:bg-[#9F2B1D] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>حظر IP</span>
@@ -575,28 +575,28 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
           </div>
 
           {ipError && (
-            <div className="text-xs text-red-600 dark:text-red-400 font-semibold">{ipError}</div>
+            <div className="text-xs text-[#9F2B1D] dark:text-[#E68A7C] font-semibold">{ipError}</div>
           )}
 
           {blockedIps.length === 0 ? (
-            <div className="p-4 rounded-lg border border-dashed border-slate-200 dark:border-[#232938] text-center text-xs text-slate-500 dark:text-slate-400">
+            <div className="p-4 rounded-lg border border-dashed border-[#E5E0D8] dark:border-[#2A2825] text-center text-xs text-[#7C7569] dark:text-[#968F83]">
               لا توجد عناوين IP محظورة عالمياً حالياً.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-[#1F2533] border border-slate-200 dark:border-[#232938] rounded-lg max-h-[180px] overflow-y-auto">
+            <div className="divide-y divide-[#EFECE5] dark:divide-[#1F2533] border border-[#E5E0D8] dark:border-[#2A2825] rounded-lg max-h-[180px] overflow-y-auto">
               {blockedIps.map((ip) => (
                 <div
                   key={ip}
                   className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
                 >
-                  <code dir="ltr" className="font-mono text-slate-800 dark:text-slate-200">
+                  <code dir="ltr" className="font-mono text-[#2E2B27] dark:text-[#E5E0D8]">
                     {ip}
                   </code>
                   <button
                     type="button"
                     disabled={isSaving}
                     onClick={() => void handleRemoveBlockedIp(ip)}
-                    className="text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1 cursor-pointer"
+                    className="text-[#968F83] hover:text-[#9F2B1D] dark:hover:text-[#E68A7C] p-1 cursor-pointer"
                     title="رفع الحظر"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -608,14 +608,14 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
         </section>
 
         {/* Admin Password Rotation */}
-        <section className="p-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl space-y-3">
+        <section className="p-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl space-y-3">
           <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <KeyRound className="w-4 h-4 text-[#5E584F] dark:text-[#968F83]" />
+            <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9]">
               5. أمان لوحة الإدارة وتغيير كلمة المرور
             </h2>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#7C7569] dark:text-[#968F83]">
             يؤدي تغيير كلمة المرور إلى تجديد جلسة الأدمن فوراً وإبطال جميع الجلسات الإدارية القديمة.
           </p>
 
@@ -626,7 +626,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="كلمة المرور الحالية"
               autoComplete="current-password"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100"
+              className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9]"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
@@ -635,7 +635,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="كلمة المرور الجديدة (6+ أحرف)"
                 autoComplete="new-password"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9]"
               />
               <input
                 type="password"
@@ -643,7 +643,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
                 placeholder="تأكيد كلمة المرور الجديدة"
                 autoComplete="new-password"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9]"
               />
             </div>
 
@@ -651,8 +651,8 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
               <div
                 className={`p-2.5 rounded-lg text-xs font-semibold border ${
                   passwordFeedback.type === 'ok'
-                    ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300'
+                    ? 'bg-[#1B4D3E]/8 dark:bg-[#56A88B]/10 border-[#1B4D3E]/25 dark:border-[#56A88B]/30 text-[#1B4D3E] dark:text-[#56A88B]'
+                    : 'bg-[#FAEEEB] dark:bg-[#2B1714] border-[#E5B8AE] dark:border-[#5C2921] text-[#9F2B1D] dark:text-[#E68A7C]'
                 }`}
               >
                 {passwordFeedback.text}
@@ -662,7 +662,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
             <button
               type="submit"
               disabled={isChangingPassword || !currentPassword || !newPassword}
-              className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 rounded-lg bg-[#171614] dark:bg-[#EFECE5] hover:bg-[#2E2B27] dark:hover:bg-white text-white dark:text-[#171614] text-xs font-bold cursor-pointer disabled:opacity-50"
             >
               {isChangingPassword ? 'جاري التحديث...' : 'تحديث كلمة مرور الإدارة'}
             </button>
@@ -671,11 +671,11 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
       </div>
 
       {/* 6. Admin Activity Audit Trail */}
-      <section className="bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#232938] flex items-center justify-between gap-2">
+      <section className="bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#E5E0D8] dark:border-[#2A2825] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+            <History className="w-4 h-4 text-[#5E584F] dark:text-[#968F83]" />
+            <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums">
               6. سجل تدقيق إجراءات المشرف ({auditLogs.length})
             </h2>
           </div>
@@ -684,7 +684,7 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
               type="button"
               disabled={isSaving}
               onClick={() => void onClearAuditLogs()}
-              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#2A3142] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1B202C] inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] text-[11px] font-semibold text-[#5E584F] dark:text-[#C5BEB3] hover:bg-[#FAF8F4] dark:hover:bg-[#1C1B18] inline-flex items-center gap-1 cursor-pointer"
             >
               <Trash2 className="w-3 h-3" />
               <span>مسح سجل التدقيق</span>
@@ -693,25 +693,25 @@ export const AdminControlsTab: React.FC<AdminControlsTabProps> = ({
         </div>
 
         {auditLogs.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="p-6 text-center text-xs text-[#7C7569] dark:text-[#968F83]">
             لم تُسجّل إجراءات إدارية بعد. سيتم توثيق كل تعديل في الصلاحيات أو الحظر هنا تلقائياً.
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-[#1F2533] max-h-[260px] overflow-y-auto">
+          <div className="divide-y divide-[#EFECE5] dark:divide-[#1F2533] max-h-[260px] overflow-y-auto">
             {auditLogs.map((entry) => (
               <div
                 key={entry.id}
                 className="px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
               >
                 <div className="min-w-0">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-[#2E2B27] dark:text-[#E5E0D8]">
                     {entry.summary}
                   </span>
-                  <span className="text-[11px] text-slate-400 mr-2 font-mono" dir="ltr">
+                  <span className="text-[11px] text-[#968F83] mr-2 font-mono" dir="ltr">
                     [{entry.action}]
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0 tabular-nums flex items-center gap-2">
+                <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] shrink-0 tabular-nums flex items-center gap-2">
                   <span dir="ltr" className="font-mono">{entry.actorIp}</span>
                   <span>·</span>
                   <span>{formatAdminDateTime(entry.timestamp)}</span>

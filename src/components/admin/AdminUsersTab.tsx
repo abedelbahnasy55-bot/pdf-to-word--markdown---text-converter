@@ -225,7 +225,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     <div className="space-y-4">
       {/* Bulk Action Bar (visible when users are checked) */}
       {checkedIds.length > 0 && (
-        <div className="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-[#1B2130] text-white border border-slate-800 dark:border-[#2E3648] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 rounded-xl bg-[#171614] dark:bg-[#1B2130] text-white border border-[#2A2825] dark:border-[#34312C] flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold tabular-nums">
             تم تحديد {checkedIds.length} مستخدم
           </div>
@@ -234,7 +234,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               type="button"
               disabled={isBusy}
               onClick={() => void handleBulkAction('activate')}
-              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#1B4D3E] hover:bg-[#1B4D3E] text-white text-[11px] font-semibold cursor-pointer"
             >
               تفعيل الكل
             </button>
@@ -242,7 +242,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               type="button"
               disabled={isBusy}
               onClick={() => void handleBulkAction('block_conversions')}
-              className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#7A541C] hover:bg-[#7A541C] text-white text-[11px] font-semibold cursor-pointer"
             >
               إيقاف التحويل
             </button>
@@ -250,7 +250,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               type="button"
               disabled={isBusy}
               onClick={() => void handleBulkAction('block_site')}
-              className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#9F2B1D] hover:bg-[#9F2B1D] text-white text-[11px] font-semibold cursor-pointer"
             >
               حظر الموقع
             </button>
@@ -258,7 +258,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               type="button"
               disabled={isBusy}
               onClick={() => void handleBulkAction('set_vip')}
-              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#1B4D3E] hover:bg-[#153D31] text-white text-[11px] font-semibold cursor-pointer"
             >
               ترقية VIP
             </button>
@@ -273,7 +273,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             <button
               type="button"
               onClick={() => setCheckedIds([])}
-              className="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg text-[#C5BEB3] hover:text-white text-[11px] font-semibold cursor-pointer"
             >
               إلغاء
             </button>
@@ -283,19 +283,19 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Right List: Users Directory */}
-        <section className="lg:col-span-5 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl flex flex-col overflow-hidden">
-          <div className="p-4 border-b border-slate-200 dark:border-[#232938] space-y-3">
+        <section className="lg:col-span-5 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl flex flex-col overflow-hidden">
+          <div className="p-4 border-b border-[#E5E0D8] dark:border-[#2A2825] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                <Users className="w-4 h-4 text-[#5E584F] dark:text-[#968F83]" />
+                <h2 className="text-sm font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums">
                   المستخدمون ({filteredUsers.length} / {users.length})
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={toggleCheckAllVisible}
-                className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                className="text-[11px] font-semibold text-[#1B4D3E] dark:text-[#56A88B] hover:underline cursor-pointer"
               >
                 {filteredUsers.length > 0 &&
                 filteredUsers.every((u) => checkedIds.includes(u.clientId))
@@ -305,13 +305,13 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             </div>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#968F83] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="بحث بالاسم، المعرف، IP، الجهاز، أو آخر ملف..."
-                className="w-full pr-9 pl-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full pr-9 pl-3 py-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30 focus:border-[#1B4D3E]/25"
               />
             </div>
 
@@ -331,8 +331,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   onClick={() => setFilterMode(f.id)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
                     filterMode === f.id
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1B202C]'
+                      ? 'bg-[#171614] dark:bg-[#EFECE5] text-white dark:text-[#171614]'
+                      : 'text-[#5E584F] dark:text-[#968F83] hover:bg-[#EFECE5] dark:hover:bg-[#1C1B18]'
                   }`}
                 >
                   {f.label}
@@ -341,9 +341,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-[#1F2533] max-h-[680px] overflow-y-auto">
+          <div className="divide-y divide-[#EFECE5] dark:divide-[#1F2533] max-h-[680px] overflow-y-auto">
             {filteredUsers.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className="p-8 text-center text-xs text-[#7C7569] dark:text-[#968F83]">
                 لا يوجد مستخدمون مطابقون لمعايير البحث الحالية.
               </div>
             ) : (
@@ -358,18 +358,18 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     key={u.clientId}
                     className={`flex items-start gap-2.5 px-3.5 py-3 transition-colors ${
                       isSelected
-                        ? 'bg-blue-50/70 dark:bg-blue-500/10'
-                        : 'hover:bg-slate-50 dark:hover:bg-[#191E2B]'
+                        ? 'bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10'
+                        : 'hover:bg-[#FAF8F4] dark:hover:bg-[#191E2B]'
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => toggleCheck(u.clientId)}
                       aria-label={`تحديد ${u.displayName || u.clientId}`}
-                      className="mt-0.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer shrink-0"
+                      className="mt-0.5 text-[#968F83] hover:text-[#1B4D3E] dark:hover:text-[#56A88B] cursor-pointer shrink-0"
                     >
                       {isChecked ? (
-                        <CheckSquare className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                        <CheckSquare className="w-4 h-4 text-[#1B4D3E] dark:text-[#56A88B]" />
                       ) : (
                         <Square className="w-4 h-4" />
                       )}
@@ -383,7 +383,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                            <span className="text-xs font-bold text-[#171614] dark:text-[#F2EFE9] truncate">
                               {u.displayName || `زائر ${u.clientId.slice(0, 8)}`}
                             </span>
                             {u.role && u.role !== 'standard' && (
@@ -394,7 +394,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          <div className="text-[11px] text-[#7C7569] dark:text-[#968F83] truncate mt-0.5">
                             {u.deviceLabel} ·{' '}
                             <span dir="ltr" className="font-mono">
                               {u.lastIp}
@@ -409,11 +409,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 mt-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      <div className="flex items-center justify-between gap-2 mt-2 text-[11px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                         <span>
                           {u.totalConversions} تحويل · {u.totalPagesConverted.toLocaleString('en-US')} صفحة
                         </span>
-                        <span className={isOnline ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
+                        <span className={isOnline ? 'text-[#1B4D3E] dark:text-[#56A88B] font-semibold' : ''}>
                           {isOnline ? 'متصل الآن' : formatRelativeTimeAr(u.lastSeenAt)}
                         </span>
                       </div>
@@ -426,18 +426,18 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         </section>
 
         {/* Left Panel: Comprehensive Permissions & Quotas Inspector */}
-        <section className="lg:col-span-7 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] rounded-xl p-5 space-y-5">
+        <section className="lg:col-span-7 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] rounded-xl p-5 space-y-5">
           {!activeUser ? (
-            <div className="py-16 text-center text-xs text-slate-500 dark:text-slate-400">
+            <div className="py-16 text-center text-xs text-[#7C7569] dark:text-[#968F83]">
               اختر مستخدماً من القائمة لإدارة صلاحياته وحدوده التفصيلية.
             </div>
           ) : (
             <>
               {/* Header */}
-              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#232938]">
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E5E0D8] dark:border-[#2A2825]">
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    <h3 className="text-base font-bold text-[#171614] dark:text-[#F2EFE9]">
                       {activeUser.displayName || `زائر ${activeUser.clientId}`}
                     </h3>
                     <span
@@ -455,7 +455,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       {getUserRoleView(activeUser.role).label}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#7C7569] dark:text-[#968F83]">
                     <span>
                       المعرف: <code dir="ltr" className="font-mono">{activeUser.clientId}</code>
                     </span>
@@ -470,7 +470,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onFilterLogsByUser(activeUser.clientId)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] hover:bg-slate-100 dark:hover:bg-[#1B202C] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] hover:bg-[#EFECE5] dark:hover:bg-[#1C1B18] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] cursor-pointer"
                   >
                     سجل تحويلاته
                   </button>
@@ -482,7 +482,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void onBlockIpGlobally(activeUser.lastIp)}
-                        className="px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-500/30 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-[#E5B8AE] dark:border-[#5C2921] text-xs font-semibold text-[#9F2B1D] dark:text-[#E68A7C] hover:bg-[#FAEEEB] dark:hover:bg-[#3A1F1A] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Ban className="w-3.5 h-3.5" />
                         <span>حظر IP عالمياً</span>
@@ -492,40 +492,40 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </div>
 
               {/* Usage Telemetry Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 border border-slate-200 dark:border-[#232938] rounded-lg divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200 dark:divide-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 border border-[#E5E0D8] dark:border-[#2A2825] rounded-lg divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#E5E0D8] dark:divide-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311]">
                 <div className="p-3">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">إجمالي الملفات</div>
-                  <div className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-0.5">
+                  <div className="text-[11px] text-[#7C7569] dark:text-[#968F83]">إجمالي الملفات</div>
+                  <div className="text-base font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums mt-0.5">
                     {activeUser.totalConversions}
                   </div>
-                  <div className="text-[10px] text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  <div className="text-[10px] text-[#1B4D3E] dark:text-[#56A88B] tabular-nums">
                     مكتمل {activeUser.completedConversions} · فشل {activeUser.failedConversions}
                   </div>
                 </div>
                 <div className="p-3">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">إجمالي الصفحات</div>
-                  <div className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-0.5">
+                  <div className="text-[11px] text-[#7C7569] dark:text-[#968F83]">إجمالي الصفحات</div>
+                  <div className="text-base font-bold text-[#171614] dark:text-[#F2EFE9] tabular-nums mt-0.5">
                     {activeUser.totalPagesConverted.toLocaleString('en-US')}
                   </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="text-[10px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                     اليوم: {activeUser.todayPages} صفحة
                   </div>
                 </div>
                 <div className="p-3">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">محاولات مرفوضة</div>
-                  <div className="text-base font-bold text-amber-700 dark:text-amber-400 tabular-nums mt-0.5">
+                  <div className="text-[11px] text-[#7C7569] dark:text-[#968F83]">محاولات مرفوضة</div>
+                  <div className="text-base font-bold text-[#7A541C] dark:text-[#E8C98A] tabular-nums mt-0.5">
                     {activeUser.blockedAttempts}
                   </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="text-[10px] text-[#7C7569] dark:text-[#968F83] tabular-nums">
                     تحويلات اليوم: {activeUser.todayConversions}
                   </div>
                 </div>
                 <div className="p-3">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">آخر نشاط</div>
-                  <div className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-1">
+                  <div className="text-[11px] text-[#7C7569] dark:text-[#968F83]">آخر نشاط</div>
+                  <div className="text-xs font-bold text-[#2E2B27] dark:text-[#E5E0D8] mt-1">
                     {formatRelativeTimeAr(activeUser.lastSeenAt)}
                   </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  <div className="text-[10px] text-[#7C7569] dark:text-[#968F83] truncate mt-0.5">
                     {formatAdminDateTime(activeUser.firstSeenAt)}
                   </div>
                 </div>
@@ -533,15 +533,15 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
               {/* 1. Access Mode */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                <label className="text-xs font-bold text-[#2E2B27] dark:text-[#E5E0D8] block">
                   1. صلاحية الوصول الفورية
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {(
                     [
-                      { id: 'active', label: 'مسموح بالكامل', activeCls: 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300' },
-                      { id: 'block_conversions', label: 'إيقاف التحويل فقط', activeCls: 'border-amber-500 bg-amber-50/70 dark:bg-amber-500/10 text-amber-900 dark:text-amber-300' },
-                      { id: 'block_site', label: 'حظر من الموقع بالكامل', activeCls: 'border-red-500 bg-red-50/70 dark:bg-red-500/10 text-red-800 dark:text-red-300' },
+                      { id: 'active', label: 'مسموح بالكامل', activeCls: 'border-[#1B4D3E]/25 bg-[#1B4D3E]/10 dark:bg-[#56A88B]/10 text-[#1B4D3E] dark:text-[#56A88B]' },
+                      { id: 'block_conversions', label: 'إيقاف التحويل فقط', activeCls: 'border-[#9A6B26] bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A]' },
+                      { id: 'block_site', label: 'حظر من الموقع بالكامل', activeCls: 'border-[#9F2B1D] bg-[#FAEEEB] dark:bg-[#2B1714] text-[#9F2B1D] dark:text-[#E68A7C]' },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -552,7 +552,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       className={`px-3 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                         accessMode === opt.id
                           ? opt.activeCls
-                          : 'border-slate-200 dark:border-[#232938] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#191E2B]'
+                          : 'border-[#E5E0D8] dark:border-[#2A2825] text-[#5E584F] dark:text-[#C5BEB3] hover:bg-[#FAF8F4] dark:hover:bg-[#191E2B]'
                       }`}
                     >
                       {opt.label}
@@ -564,7 +564,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               {/* 2. Identity & Role Tier */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  <label className="text-xs font-semibold text-[#4C4740] dark:text-[#C5BEB3] block">
                     الاسم المخصص (للإدارة)
                   </label>
                   <input
@@ -572,11 +572,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="مثال: أ. محمد — فرع الأزهر"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  <label className="text-xs font-semibold text-[#4C4740] dark:text-[#C5BEB3] block">
                     فئة المستخدم (Role Tier)
                   </label>
                   <CustomSelect
@@ -589,25 +589,25 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </div>
 
               {/* 3. Per-User Feature Permission Overrides */}
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-[#1F2533]">
+              <div className="space-y-2 pt-2 border-t border-[#EFECE5] dark:border-[#1F2533]">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  <label className="text-xs font-bold text-[#2E2B27] dark:text-[#E5E0D8]">
                     2. استثناءات الميزات المخصصة لهذا المستخدم
                   </label>
-                  <span className="text-[11px] text-slate-400">تلقائي = يتبع إعداد المنصة العام</span>
+                  <span className="text-[11px] text-[#968F83]">تلقائي = يتبع إعداد المنصة العام</span>
                 </div>
-                <div className="divide-y divide-slate-100 dark:divide-[#1F2533] border border-slate-200 dark:border-[#232938] rounded-lg overflow-hidden">
+                <div className="divide-y divide-[#EFECE5] dark:divide-[#1F2533] border border-[#E5E0D8] dark:border-[#2A2825] rounded-lg overflow-hidden">
                   {FEATURE_OVERRIDE_ITEMS.map((item) => {
                     const currentVal = featureOverrides[item.key];
                     return (
                       <div
                         key={item.key}
-                        className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-[#FBFBF9]/50 dark:bg-[#0E1118]/50"
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-[#F6F4EF]/50 dark:bg-[#141311]/50"
                       >
-                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        <span className="text-xs font-semibold text-[#2E2B27] dark:text-[#E5E0D8]">
                           {item.label}
                         </span>
-                        <div className="flex items-center gap-1 bg-white dark:bg-[#141720] border border-slate-200 dark:border-[#232938] p-0.5 rounded-md text-[11px] font-semibold">
+                        <div className="flex items-center gap-1 bg-white dark:bg-[#141720] border border-[#E5E0D8] dark:border-[#2A2825] p-0.5 rounded-md text-[11px] font-semibold">
                           {(
                             [
                               { id: 'inherit', label: 'تلقائي' },
@@ -624,11 +624,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                               className={`px-2 py-0.5 rounded-sm cursor-pointer transition-colors ${
                                 currentVal === st.id
                                   ? st.id === 'allow'
-                                    ? 'bg-emerald-600 text-white'
+                                    ? 'bg-[#1B4D3E] text-white'
                                     : st.id === 'deny'
-                                    ? 'bg-red-600 text-white'
-                                    : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                    ? 'bg-[#9F2B1D] text-white'
+                                    : 'bg-[#171614] dark:bg-[#EFECE5] text-white dark:text-[#171614]'
+                                  : 'text-[#7C7569] dark:text-[#968F83] hover:text-[#2E2B27] dark:hover:text-[#E5E0D8]'
                               }`}
                             >
                               {st.label}
@@ -642,13 +642,13 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </div>
 
               {/* 4. Per-User Custom Quotas */}
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-[#1F2533]">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+              <div className="space-y-2 pt-2 border-t border-[#EFECE5] dark:border-[#1F2533]">
+                <label className="text-xs font-bold text-[#2E2B27] dark:text-[#E5E0D8] block">
                   3. حدود مخصصة لهذا المستخدم (0 = الحد العام)
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+                    <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
                       حد الصفحات اليومي
                     </label>
                     <input
@@ -657,11 +657,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       value={customDailyPageLimit}
                       onChange={(e) => setCustomDailyPageLimit(Math.max(0, Number(e.target.value) || 0))}
                       dir="ltr"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono tabular-nums text-[#171614] dark:text-[#F2EFE9]"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+                    <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
                       حد التحويلات اليومي
                     </label>
                     <input
@@ -672,11 +672,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         setCustomDailyConversionLimit(Math.max(0, Number(e.target.value) || 0))
                       }
                       dir="ltr"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono tabular-nums text-[#171614] dark:text-[#F2EFE9]"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+                    <label className="text-[11px] font-semibold text-[#5E584F] dark:text-[#968F83] block">
                       أقصى صفحات لكل ملف
                     </label>
                     <input
@@ -687,16 +687,16 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         setCustomMaxPagesPerFile(Math.max(0, Number(e.target.value) || 0))
                       }
                       dir="ltr"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs font-mono tabular-nums text-[#171614] dark:text-[#F2EFE9]"
                     />
                   </div>
                 </div>
               </div>
 
               {/* 5. Custom Block Message & IP Lock */}
-              <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-[#1F2533]">
+              <div className="space-y-3 pt-2 border-t border-[#EFECE5] dark:border-[#1F2533]">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  <label className="text-xs font-semibold text-[#4C4740] dark:text-[#C5BEB3] block">
                     رسالة الإيقاف أو الحظر المخصصة
                   </label>
                   <textarea
@@ -704,29 +704,29 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     value={customBlockMessage}
                     onChange={(e) => setCustomBlockMessage(e.target.value)}
                     placeholder="اتركه فارغاً لاستخدام الرسالة الافتراضية..."
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/30"
                   />
                 </div>
 
-                <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 dark:border-[#232938] bg-[#FBFBF9] dark:bg-[#0E1118] cursor-pointer">
+                <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#E5E0D8] dark:border-[#2A2825] bg-[#F6F4EF] dark:bg-[#141311] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={blockMatchingIpToo}
                     onChange={(e) => setBlockMatchingIpToo(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 accent-blue-600"
+                    className="mt-0.5 rounded border-[#DDD7CD] accent-[#1B4D3E]"
                   />
                   <div className="text-xs">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 block">
+                    <span className="font-semibold text-[#2E2B27] dark:text-[#E5E0D8] block">
                       تطبيق التقييد على نفس عنوان IP أيضاً
                     </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] text-[#7C7569] dark:text-[#968F83]">
                       يمنع التحايل بفتح متصفح خفي أو مسح الكوكيز من نفس الشبكة ({activeUser.knownIps.join(' ، ') || activeUser.lastIp})
                     </span>
                   </div>
                 </label>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  <label className="text-xs font-semibold text-[#4C4740] dark:text-[#C5BEB3] block">
                     ملاحظة إدارية داخلية (لا تظهر للمستخدم)
                   </label>
                   <input
@@ -734,19 +734,19 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     value={adminNote}
                     onChange={(e) => setAdminNote(e.target.value)}
                     placeholder="سبب التقييد أو ملاحظات المتابعة..."
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] text-xs text-slate-900 dark:text-slate-100"
+                    className="w-full px-3 py-2 rounded-lg border border-[#DDD7CD] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] text-xs text-[#171614] dark:text-[#F2EFE9]"
                   />
                 </div>
               </div>
 
               {/* Action Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-[#232938]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5E0D8] dark:border-[#2A2825]">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleSaveUser()}
-                    className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2 rounded-lg bg-[#1B4D3E] hover:bg-[#153D31] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>حفظ الصلاحيات والحدود</span>
@@ -758,7 +758,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     onClick={() =>
                       void onUpdateUser(activeUser.clientId, { resetTodayQuota: true })
                     }
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A3142] bg-[#FBFBF9] dark:bg-[#0E1118] hover:bg-slate-100 dark:hover:bg-[#1B202C] text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-3 py-2 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] bg-[#F6F4EF] dark:bg-[#141311] hover:bg-[#EFECE5] dark:hover:bg-[#1C1B18] text-xs font-semibold text-[#4C4740] dark:text-[#E5E0D8] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>تصفير حصة اليوم</span>
@@ -770,7 +770,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     type="button"
                     disabled={isBusy}
                     onClick={() => setConfirmDeleteUser(true)}
-                    className="px-3 py-2 rounded-lg border border-red-200 dark:border-red-500/30 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 rounded-lg border border-[#E5B8AE] dark:border-[#5C2921] text-xs font-semibold text-[#9F2B1D] dark:text-[#E68A7C] hover:bg-[#FAEEEB] dark:hover:bg-[#3A1F1A] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>حذف المستخدم</span>
@@ -784,7 +784,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         await onDeleteUser(activeUser.clientId, true);
                         setConfirmDeleteUser(false);
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#9F2B1D] hover:bg-[#9F2B1D] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Check className="w-3 h-3" />
                       <span>تأكيد الحذف</span>
@@ -792,7 +792,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteUser(false)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2A3142] text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg border border-[#E5E0D8] dark:border-[#2E2C28] text-[11px] font-semibold text-[#5E584F] dark:text-[#C5BEB3] cursor-pointer"
                     >
                       إلغاء
                     </button>

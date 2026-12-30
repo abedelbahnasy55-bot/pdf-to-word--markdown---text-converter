@@ -5,6 +5,7 @@ import {
   type DocumentRegionBlock,
 } from './smartCorrectionRegions';
 import { scanMarkdownOrPdfText } from '../../shared/docxNumberingRulesCore';
+import { stripDiagramsForPlainText } from '../../shared/diagramCore';
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
 
@@ -132,8 +133,8 @@ export function computeDocumentConfidenceHeatmap(
     .map((s) => normalizeForSnippetMatch(s))
     .filter((s) => s.length >= 8);
 
-  // Run fast structural numbering scan to map anomaly excerpts to blocks
-  const numberingScan = scanMarkdownOrPdfText(markdown || '');
+  // Run fast structural numbering scan on diagram-stripped text so megabytes of base64 are never scanned
+  const numberingScan = scanMarkdownOrPdfText(stripDiagramsForPlainText(markdown || ''));
   const brokenChoiceExcerpts = numberingScan.anomalies
     .filter((a) => a.code === 'broken_choice_sequence' || a.code === 'duplicate_item_number')
     .flatMap((a) => a.examples.map((ex) => ({ code: a.code, excerpt: normalizeForSnippetMatch(ex.excerpt) })))
@@ -147,7 +148,28 @@ export function computeDocumentConfidenceHeatmap(
   );
 
   const scoredBlocks: ConfidenceHeatmapBlock[] = blocks.map((block) => {
-    const text = block.text;
+    const rawTrimmed = block.text.trim();
+    const isStandaloneDiagram =
+      (rawTrimmed.startsWith('![') &&
+        rawTrimmed.includes('](data:image/') &&
+        !rawTrimmed.includes('\n')) ||
+      /^```(?:diagram-svg|svg)\b/i.test(rawTrimmed);
+
+    if (isStandaloneDiagram) {
+      return {
+        block,
+        confidenceScore: 96,
+        level: 'high',
+        reasons: ['رسم توضيحي مضمن'],
+        recommendedMode: 'numbering_and_format',
+        suggestedInstruction: '',
+      };
+    }
+
+    const text =
+      block.text.includes('data:image/') || block.text.includes('```diagram-svg')
+        ? stripDiagramsForPlainText(block.text)
+        : block.text;
     const normalizedText = normalizeForSnippetMatch(text);
     let score = isOcrOrHandwritten ? 94 : 98;
     const reasons: string[] = [];

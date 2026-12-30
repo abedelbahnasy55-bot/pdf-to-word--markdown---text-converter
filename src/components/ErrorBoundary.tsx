@@ -73,11 +73,11 @@ export class ErrorBoundary extends Component<Props, State> {
       if (this.props.variant === 'inline') {
         return (
           <div
-            className="my-3 p-4 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3 text-xs"
+            className="my-3 p-4 rounded-xl border border-[#DFC99B] dark:border-[#5C4A22] bg-[#F7F1E3] dark:bg-[#2A2315] text-[#7A541C] dark:text-[#E8C98A] flex items-center justify-between gap-3 text-xs"
             dir="rtl"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <ShieldAlert className="w-4 h-4 text-[#7A541C] dark:text-[#E8C98A] shrink-0" />
               <span className="font-semibold truncate">
                 تعذر عرض هذه الصفحة منسقةً. يمكنك متابعة القراءة من تبويب «نص خام» أو إعادة المحاولة.
               </span>
@@ -85,7 +85,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <button
               type="button"
               onClick={this.handleRetry}
-              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0 cursor-pointer inline-flex items-center gap-1"
+              className="px-3 py-1 rounded-lg bg-[#7A541C] hover:bg-[#7A541C] text-white font-bold shrink-0 cursor-pointer inline-flex items-center gap-1"
             >
               <RefreshCw className="w-3 h-3" />
               <span>إعادة العرض</span>
@@ -95,16 +95,16 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen bg-[#FBFBF9] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4 font-sans transition-colors" dir="rtl">
-          <div className="max-w-lg w-full bg-white dark:bg-[#141720] rounded-2xl shadow-lg border border-slate-200 dark:border-[#232938] p-6 sm:p-8 text-center">
-            <div className="w-14 h-14 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-red-200 dark:border-red-500/30">
+        <div className="min-h-screen bg-[#F6F4EF] dark:bg-[#111110] text-[#171614] dark:text-[#F2EFE9] flex items-center justify-center p-4 font-sans transition-colors" dir="rtl">
+          <div className="max-w-lg w-full bg-white dark:bg-[#141720] rounded-2xl shadow-lg border border-[#E5E0D8] dark:border-[#2A2825] p-6 sm:p-8 text-center">
+            <div className="w-14 h-14 bg-[#FAEEEB] dark:bg-[#2B1714] text-[#9F2B1D] dark:text-[#E68A7C] rounded-2xl flex items-center justify-center mx-auto mb-4 border border-[#E5B8AE] dark:border-[#5C2921]">
               <ShieldAlert className="w-7 h-7" />
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#171614] dark:text-[#F2EFE9] mb-2">
               تم حماية الجلسة وتفادي توقف العرض
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
+            <p className="text-sm text-[#5E584F] dark:text-[#968F83] mb-6 leading-relaxed">
               حدث خلل مؤقت أثناء عرض الواجهة. جميع ملفاتك ومهام الخلفية محفوظة بأمان ويمكنك المتابعة فوراً.
             </p>
 
@@ -112,7 +112,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <button
                 type="button"
                 onClick={this.handleRetry}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#1B4D3E] hover:bg-[#153D31] text-white font-bold text-sm transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>استئناف العمل مباشرة</span>
@@ -121,28 +121,28 @@ export class ErrorBoundary extends Component<Props, State> {
               <button
                 type="button"
                 onClick={this.handleResetToHome}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1B202C] hover:bg-slate-200 dark:hover:bg-[#232938] text-slate-800 dark:text-slate-200 font-semibold text-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#EFECE5] dark:bg-[#1C1B18] hover:bg-[#E5E0D8] dark:hover:bg-[#2A2825] text-[#2E2B27] dark:text-[#E5E0D8] font-semibold text-sm transition-colors cursor-pointer"
               >
-                <Home className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                <Home className="w-4 h-4 text-[#7C7569] dark:text-[#968F83]" />
                 <span>العودة للرئيسية</span>
               </button>
             </div>
 
-            <div className="border-t border-slate-200 dark:border-[#232938] pt-4 text-right">
+            <div className="border-t border-[#E5E0D8] dark:border-[#2A2825] pt-4 text-right">
               <button
                 type="button"
                 onClick={() => this.setState((prev) => ({ showDetails: !prev.showDetails }))}
-                className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-between w-full cursor-pointer py-1"
+                className="text-xs text-[#7C7569] dark:text-[#968F83] hover:text-[#4C4740] dark:hover:text-[#E5E0D8] flex items-center justify-between w-full cursor-pointer py-1"
               >
                 <span>تفاصيل الخطأ التقني</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform ${this.state.showDetails ? 'rotate-180' : ''}`} />
               </button>
 
               {this.state.showDetails && (
-                <div className="mt-2 p-3 bg-slate-100 dark:bg-[#0E1118] rounded-xl text-left font-mono text-xs text-red-700 dark:text-red-400 overflow-x-auto max-h-40" dir="ltr">
+                <div className="mt-2 p-3 bg-[#EFECE5] dark:bg-[#141311] rounded-xl text-left font-mono text-xs text-[#9F2B1D] dark:text-[#E68A7C] overflow-x-auto max-h-40" dir="ltr">
                   <p className="font-bold">{this.state.error?.name}: {this.state.error?.message}</p>
                   {this.state.errorInfo?.componentStack && (
-                    <pre className="mt-1 text-[11px] text-slate-600 dark:text-slate-400 opacity-80 whitespace-pre-wrap">
+                    <pre className="mt-1 text-[11px] text-[#5E584F] dark:text-[#968F83] opacity-80 whitespace-pre-wrap">
                       {this.state.errorInfo.componentStack}
                     </pre>
                   )}

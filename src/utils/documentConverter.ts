@@ -25,6 +25,13 @@ import {
   evaluateDocumentDigitalCoverage,
   stripWatermarksAndNoise,
 } from '../../shared/pdfTriageCore';
+import {
+  normalizeDiagramMode,
+  protectDiagramBlocks,
+  restoreDiagramBlocks,
+  stripDiagramsForPlainText,
+  countDiagramsInMarkdown,
+} from '../../shared/diagramCore';
 
 /**
  * Detects and preserves underline formatting markers from original PDFs/OCR/HTML
@@ -130,7 +137,8 @@ export function restoreLostUnderlinesFromSource(
   return out.replace(/__RESTORE_UNDERLINE_HOLD_(\d+)__/g, (_, idx) => held[Number(idx)] || '');
 }
 
-export function markdownToPlainTextSafe(markdown: string): string {
+export function markdownToPlainTextSafe(rawMarkdown: string): string {
+  const markdown = stripDiagramsForPlainText(rawMarkdown);
   return markdown
     .replace(/^---\s*$/gm, '\n------------------------\n')
     .replace(/\\text\{([^\}]+)\}/g, '$1')
@@ -152,19 +160,27 @@ export function runMicroscopicFinalizationPipeline(
   candidateMarkdown: string,
   fileName: string
 ) {
+  const shieldedCandidate = protectDiagramBlocks(candidateMarkdown || '');
+  const shieldedSource = protectDiagramBlocks(stripExtractionMarker(rawSourceExtract || candidateMarkdown || ''));
+
   const cleanerEngine = new TextCleanerEngine();
-  const normalizedUnderlinesInput = preserveUnderlineFormattingMarkers(candidateMarkdown);
+  const normalizedUnderlinesInput = preserveUnderlineFormattingMarkers(shieldedCandidate.masked);
   const textCleanerReport = cleanerEngine.cleanText(normalizedUnderlinesInput);
   const structurallyCleaned = StructuralCleaner.clean(toStandardArabic(textCleanerReport.cleanedText));
   const textProcessed = polishBilingualBoundariesCore(TextProcessor.process(structurallyCleaned));
   const autoHealed = generateAutoHealedMarkdown(textProcessed);
   const strictQAResult = StrictQAGatesEngine.auditAndRepair(autoHealed, fileName);
   const finalMarkdownNormalized = preserveUnderlineFormattingMarkers(strictQAResult.repairedText);
-  const normalizedSource = preserveUnderlineFormattingMarkers(
-    stripExtractionMarker(rawSourceExtract || candidateMarkdown)
+  const normalizedSourceMasked = preserveUnderlineFormattingMarkers(shieldedSource.masked);
+  const finalMarkdownMasked = restoreLostUnderlinesFromSource(normalizedSourceMasked, finalMarkdownNormalized);
+
+  const finalMarkdown = restoreDiagramBlocks(finalMarkdownMasked, shieldedCandidate.vault);
+  const normalizedSource = restoreDiagramBlocks(normalizedSourceMasked, shieldedSource.vault);
+
+  const microscopicAuditReport = runMicroscopicAudit(
+    stripDiagramsForPlainText(normalizedSource),
+    stripDiagramsForPlainText(finalMarkdown)
   );
-  const finalMarkdown = restoreLostUnderlinesFromSource(normalizedSource, finalMarkdownNormalized);
-  const microscopicAuditReport = runMicroscopicAudit(normalizedSource, finalMarkdown);
   const plainText = markdownToPlainTextSafe(finalMarkdown);
 
   return {
@@ -291,6 +307,8 @@ function assembleFinalConversionResult(params: {
     preFlightReport,
   } = params;
 
+  const diagramStats = countDiagramsInMarkdown(finalized.finalMarkdown);
+
   return {
     title,
     detectedLanguage,
@@ -299,6 +317,8 @@ function assembleFinalConversionResult(params: {
     hasMathOrScience,
     hasTables,
     hasHandwriting,
+    hasDiagrams: diagramStats.total > 0,
+    diagramsCount: diagramStats.total,
     markdown: finalized.finalMarkdown,
     plainText: finalized.plainText,
     sourceExtractText: finalized.sourceExtractText,
@@ -742,7 +762,14 @@ export async function convertDocumentFile(
     : undefined;
 
   const { totalPages: preliminaryPages } = await getPdfInfo(arrayBuffer);
-  const recommendedPagesPerChunk = getRecommendedPagesPerChunk(preliminaryPages, optimizationMode, arrayBuffer.byteLength);
+  const activeDiagramMode = normalizeDiagramMode(options?.diagramMode);
+  const baseRecommendedPages = getRecommendedPagesPerChunk(preliminaryPages, optimizationMode, arrayBuffer.byteLength);
+  const recommendedPagesPerChunk =
+    activeDiagramMode !== 'off'
+      ? preliminaryPages <= 20
+        ? 1
+        : Math.min(2, baseRecommendedPages)
+      : baseRecommendedPages;
 
   const planner = await planPDFChunks(
     arrayBuffer,
@@ -1253,9 +1280,10 @@ export async function convertDocumentFile(
       }
 
       const chunkData = data.data;
-      const rawChunkSubstantiveLen = (chunkData?.markdown || '')
-        .replace(/---PAGE_BREAK---|\s+/g, '')
-        .length;
+      const chunkDiagramStats = countDiagramsInMarkdown(chunkData?.markdown || '');
+      const rawChunkSubstantiveLen =
+        (chunkData?.markdown || '').replace(/---PAGE_BREAK---|\s+/g, '').length +
+        chunkDiagramStats.total * 120;
       if (pagesInTask > 1 && rawChunkSubstantiveLen < pagesInTask * 35) {
         const { leftTask, rightTask } = splitAndInsertChunkTask(tasks, taskIdx, currentTask);
         onProgress?.({
@@ -1276,7 +1304,9 @@ export async function convertDocumentFile(
       }
 
       if (chunkData.markdown) {
-        // Compress runaway dots and strip HTML artifacts
+        const shieldedChunk = protectDiagramBlocks(chunkData.markdown);
+        chunkData.markdown = shieldedChunk.masked;
+        // Compress runaway dots and strip HTML artifacts on prose only (never inside SVG/base64 blocks)
         const sanitizedChunkMd = chunkData.markdown
           .replace(/\.{6,}/g, '.....')
           .replace(/^[ \t]*(\.[ \t]*){5,}$/gm, '.....')
@@ -1289,7 +1319,8 @@ export async function convertDocumentFile(
           // <img …>, <iframe …> and <input …> were matched and deleted outright,
           // silently discarding embedded images from the document.
           .replace(/<\/?(span|div|p|b|strong|em|i)(?=[\s/>])[^>]*>/gi, '');
-        const cleanChunkMd = preserveUnderlineFormattingMarkers(TextProcessor.process(sanitizedChunkMd)).trim();
+        const cleanChunkProse = preserveUnderlineFormattingMarkers(TextProcessor.process(sanitizedChunkMd)).trim();
+        const cleanChunkMd = restoreDiagramBlocks(cleanChunkProse, shieldedChunk.vault).trim();
         markdownPieces.push(cleanChunkMd);
         if (prefilledHybridDigitalMap.size > 0) {
           hybridOcrSegments.push({
@@ -1366,7 +1397,11 @@ export async function convertDocumentFile(
       .join('\n\n---PAGE_BREAK---\n\n')
       .replace(/(?:\n\s*---PAGE_BREAK---\s*){2,}/g, '\n\n---PAGE_BREAK---\n\n');
   }
-  const isDocEnglish = !isRightToLeftText(rawMergedMarkdown);
+  // Shield all embedded SVG diagrams and cropped raster figures across all post-OCR audit stages
+  const rawMergedFullMarkdown = rawMergedMarkdown;
+  const pipelineDiagramShield = protectDiagramBlocks(rawMergedFullMarkdown);
+  rawMergedMarkdown = pipelineDiagramShield.masked;
+  const isDocEnglish = !isRightToLeftText(stripDiagramsForPlainText(rawMergedFullMarkdown));
 
   emitProgress({
     currentChunk: chunksCount,
@@ -1602,9 +1637,12 @@ export async function convertDocumentFile(
     console.warn('[Pipeline] Structural integrity audit fallback:', auditErr);
   }
 
-  const rawMerged = structuralIntegrityResult.repairedMarkdown;
+  const rawMerged = restoreDiagramBlocks(
+    structuralIntegrityResult.repairedMarkdown,
+    pipelineDiagramShield.vault
+  );
   const finalizedPipeline = runMicroscopicFinalizationPipeline(
-    rawMergedMarkdown,
+    rawMergedFullMarkdown,
     rawMerged,
     file.name
   );

@@ -16,8 +16,15 @@ echo ✓ تم التحقق من وجود Node.js
 echo ⏳ جاري تثبيت الحزم المطلوبة (docx, jszip, pdf-lib, pdf-parse, @google/genai)...
 call npm install --no-audit --no-fund
 
+if exist "setup-opencode.mjs" (
+  node setup-opencode.mjs --if-exists
+)
+
 echo.
 echo 🎉 تم التثبيت بنجاح!
+echo.
+echo للربط التلقائي مع OpenCode (بدون مفتاح API):
+echo   node setup-opencode.mjs
 echo.
 echo لتشغيل تحويل الدفعات:
 echo   node batch-runner.js --input="D:\books" --output="D:\converted" --bundle-size=15

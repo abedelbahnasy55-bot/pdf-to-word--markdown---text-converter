@@ -1,12 +1,13 @@
 {
   "name": "books-word-converter-cli",
-  "version": "3.1.0",
-  "description": "Standalone CLI Batch Runner & MCP Server v3.1 (14 Tools) for high-fidelity Arabic/bilingual PDF conversion, smart DOCX numbering, targeted smart correction, offline semantic search, and calibrated Word (.docx) export",
+  "version": "3.7.0",
+  "description": "Standalone CLI Batch Runner & MCP Server v3.7.0 (24 Tools) with One-Click Book Factory, RTL Print Proof PDF HTML Generator, Word & Adobe InDesign Semantic Style Engine, Direct InDesign IDML (.idml) Export & Inspector, Batch Word+IDML Pack Export, 1-Click Pre-Publish Auto-Fix, Safe ZIP Guards, Designer Template Inspection, Pre-Publish QA Gate, adaptive chunk halving, smart DOCX numbering, and calibrated bilingual Word (.docx) export",
   "type": "module",
   "main": "batch-runner.js",
   "scripts": {
     "start": "node batch-runner.js",
-    "mcp": "node mcp-server.js"
+    "mcp": "node mcp-server.js",
+    "setup-opencode": "node setup-opencode.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
